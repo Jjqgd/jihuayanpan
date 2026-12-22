@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>计划研判系统</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+
+<div class="startup-splash" id="startup-splash" role="status" aria-label="计划研判系统正在启动">
+  <div class="ss-stage">
+    <div class="ss-ring-wrap">
+      <svg class="ss-ring" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="116" fill="none" stroke="#124893" stroke-width="3.5" stroke-linecap="round"/></svg>
+      <div class="ss-logo-wrap">
+        <img class="ss-logo" src="__LOGO__" alt="">
+        <span class="ss-glint"></span>
+      </div>
+    </div>
+    <div class="ss-title">计划研判系统</div>
+    <div class="ss-line"></div>
+    <div class="ss-bar"><span class="ss-bar-fill"></span></div>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <img class="logo" id="logo" src="__LOGO__" alt="九江桥工段">
+    <div class="brand">
+      <h1>计划研判系统</h1>
+      <div class="sub" id="hdr-sub">九江桥工段</div>
+    </div>
+    <button class="top-import" type="button" data-action="import" id="top-import-btn">导入计划表</button>
+    <div class="date-chip"><div class="d" id="hdr-md">--</div><div class="w" id="hdr-week">--</div></div>
+  </div>
+</header>
+
+<nav class="nav">
+  <div class="wrap nav-inner">
+    <button class="nav-btn active" data-action="tab" data-tab="plans">计划<span class="cnt" id="cnt-plan">0</span></button>
+    <button class="nav-btn" data-action="tab" data-tab="findings">问题<span class="cnt" id="cnt-finding">0</span></button>
+    <button class="nav-btn" data-action="tab" data-tab="schemes">方案<span class="cnt" id="cnt-scheme">0</span></button>
+    <button class="nav-btn" data-action="tab" data-tab="brief">汇报</button>
+    <button class="nav-btn" data-action="tab" data-tab="data">后台维护</button>
+  </div>
+</nav>
+
+<main class="wrap view" id="view"></main>
+
+<input type="file" id="file-plan" accept=".xls,.xlsx" class="hide">
+<input type="file" id="admin-import-file" accept=".xls,.xlsx" class="hide">
+<div id="modal-root"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*__XLSX__*/
+</script>
+<script>
+/*__PARSER__*/
+</script>
+<script>
+/*__RULES__*/
+</script>
+<script>
+/*__EXPORT__*/
+</script>
+<script>
+window.__JYJ_SEED__ = /*__SEED__*/;
+</script>
+<script>
+/*__APP__*/
+</script>
+<script>
+(function () {
+  var sp = document.getElementById('startup-splash');
+  if (!sp) return;
+  var done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    sp.className = sp.className + ' ss-out';
+    setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 620);
+  }
+  sp.addEventListener('click', finish, false);
+  try { sp.addEventListener('touchstart', finish, false); } catch (e) { /* 忽略 */ }
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+  } catch (e2) { /* 忽略 */ }
+  setTimeout(finish, 3150);
+})();
+</script>
+</body>
+</html>
