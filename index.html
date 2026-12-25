@@ -2083,16 +2083,40 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return out;
   }
 
-  function parseMileagePoints(text) {
+  function parseMileageTokens(text) {
     var t = s(text), out = [], m;
     if (!t) return out;
     var re = /K\s*(\d{1,4})\s*(?:[+＋﹢]|\.)\s*(\d{1,3}(?:\.\d+)?)/gi;
-    while ((m = re.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+    while ((m = re.exec(t))) out.push({ start: m.index, end: m.index + m[0].length, meter: parseInt(m[1], 10) * 1000 + parseFloat(m[2]) });
     if (!out.length) {
       var bre = /\[[A-Za-z]+\s*(\d{2,4})\.(\d{1,3})\]/g;
-      while ((m = bre.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+      while ((m = bre.exec(t))) out.push({ start: m.index, end: m.index + m[0].length, meter: parseInt(m[1], 10) * 1000 + parseFloat(m[2]) });
     }
     return out;
+  }
+
+  function parseMileagePoints(text) {
+    return parseMileageTokens(text).map(function (x) { return x.meter; });
+  }
+
+  // 作业地点有多个里程区段时按区段分别判断，避免两段之间的空隙被误当成合法范围
+  function mileageIntervalsOf(text) {
+    var t = s(text), toks = parseMileageTokens(t);
+    if (toks.length < 2) return [];
+    var intervals = [];
+    for (var i = 0; i < toks.length - 1; i++) {
+      var between = t.slice(toks[i].end, toks[i + 1].start);
+      if (between.length <= 12 && /[至到~～—–－-]/.test(between)) {
+        var a = toks[i].meter, b = toks[i + 1].meter;
+        intervals.push({ min: Math.min(a, b), max: Math.max(a, b) });
+      }
+    }
+    if (!intervals.length) {
+      var mn = toks[0].meter, mx = toks[0].meter;
+      toks.forEach(function (x) { if (x.meter < mn) mn = x.meter; if (x.meter > mx) mx = x.meter; });
+      intervals.push({ min: mn, max: mx });
+    }
+    return intervals;
   }
 
   function fmtMileage(m) {
@@ -2605,14 +2629,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (e.kind === 'change') return;
       var note = entryNoteText(e);
       var crossText = [s(e.crossLine), note].filter(Boolean).join('\n');
-      var m = crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*(\d+)\s*人?/);
+      var m = crossText.match(/跨线人数\s*(?:为|共|约|大约)?\s*[:：]?\s*(\d+)\s*[人名]?/);
       if (!m) return;
       crossLineChecked++;
       var cnt = parseInt(m[1], 10);
       var total = staffTotal(e);
       if (total !== null && cnt === total) return;
       crossLineFindings++;
-      var snip = s((crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*\d+\s*人?/) || ['跨线人数：' + cnt + '人'])[0]);
+      var snip = s((crossText.match(/跨线人数\s*(?:为|共|约|大约)?\s*[:：]?\s*\d+\s*[人名]?/) || ['跨线人数：' + cnt + '人'])[0]);
       var staffTxt = s(e.staff) || '未填';
       var laborTxt = s(e.labor) || '未填';
       if (total === null) {
@@ -2631,32 +2655,26 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     });
     if (crossLineChecked > 0 && crossLineFindings === 0) addPass('跨线人数与职工、劳务工总人数一致（' + crossLineChecked + ' 条）', ['补充说明/跨线位置写有“跨线人数”的计划，跨线人数均与职工数、劳务工数之和一致。']);
 
-    // ------- 9. 作业计划头灯数量 与 职工+劳务工总人数一致 -------
+    // ------- 9. 作业机具列有头灯时，头灯数量 与 职工+劳务工总人数一致 -------
     var headlampChecked = 0, headlampFindings = 0;
     entries.forEach(function (e) {
       if (e.kind === 'change' || isIndoor(e)) return;
       var total = staffTotal(e);
       if (total === null) return;
-      headlampChecked++;
       var qty = toolQty(e.tools, '头灯');
-      if (qty !== null && qty === total) return;
+      if (qty === null) return; // 机具没有头灯就不研判
+      headlampChecked++;
+      if (qty === total) return;
       headlampFindings++;
       var staffTxt = s(e.staff) || '0';
       var laborTxt = s(e.labor) || '0';
-      var qtyTxt = qty === null ? '未列头灯' : ('头灯' + qty + '个');
-      var lines = [];
-      if (qty === null) {
-        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具中未列“头灯”，按总人数应配 ' + total + ' 个。');
-      } else {
-        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具列“头灯”' + qty + '个，与总人数不一致（应配 ' + total + ' 个）。');
-      }
-      lines.push('作业机具原文：' + (truncText(s(e.tools), 120) || '（空）'));
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具列“头灯”' + qty + '个，与总人数不一致（应配 ' + total + ' 个）。', '作业机具原文：' + (truncText(s(e.tools), 120) || '（空）')];
       addF('关注', 'headlampCountMismatch', '头灯数量与总人数不一致',
-        e.key + ' ' + qtyTxt + '，与职工、劳务工总人数' + total + '人不一致',
+        e.key + ' 头灯' + qty + '个，与职工、劳务工总人数' + total + '人不一致',
         [e.key], lines,
         '在作业机具中按职工与劳务工总人数配齐头灯（共' + total + '个），或核对并更正职工数、劳务工数。', '');
     });
-    if (headlampChecked > 0 && headlampFindings === 0) addPass('头灯数量与职工、劳务工总人数一致（' + headlampChecked + ' 条）', ['作业计划中的头灯数量均与职工数、劳务工数之和一致。']);
+    if (headlampChecked > 0 && headlampFindings === 0) addPass('头灯数量与职工、劳务工总人数一致（' + headlampChecked + ' 条）', ['作业机具列有“头灯”的计划，头灯数量均与职工数、劳务工数之和一致；未列头灯的计划不纳入研判。']);
 
     // ------- 10. 补充说明“小车防护”后人员 必须在现场防护列中 -------
     var cartGuardChecked = 0, cartGuardFindings = 0;
@@ -2732,9 +2750,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     var mileageChecked = 0, mileageFindings = 0;
     entries.forEach(function (e) {
       var place = s(e.place);
-      var pms = parseMileagePoints(place);
-      if (pms.length < 2) return;
-      var mn = Math.min.apply(null, pms), mx = Math.max.apply(null, pms);
+      var intervals = mileageIntervalsOf(place);
+      if (!intervals.length) return;
       var fields = e.kind === 'change'
         ? [['inPos', '上道位置'], ['outPos', '下道位置'], ['extraPassage', '补充通道']]
         : [['inPos', '进网位置'], ['outPos', '出网位置'], ['extraPassage', '补充通道']];
@@ -2745,14 +2762,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         var pts = parseMileagePoints(raw);
         if (!pts.length) return;
         any = true;
-        var outPts = pts.filter(function (x) { return x < mn || x > mx; });
+        var outPts = pts.filter(function (x) {
+          return !intervals.some(function (iv) { return x >= iv.min && x <= iv.max; });
+        });
         if (outPts.length) bad.push({ label: f[1], raw: raw, out: outPts });
       });
       if (!any) return;
       mileageChecked++;
       if (!bad.length) return;
       mileageFindings++;
-      var rangeTxt = fmtMileage(mn) + '至' + fmtMileage(mx);
+      var rangeTxt = intervals.map(function (iv) { return fmtMileage(iv.min) + '至' + fmtMileage(iv.max); }).join('、');
       var badTxt = bad.map(function (b) {
         var outs = [];
         b.out.forEach(function (x) { var t = fmtMileage(x); if (outs.indexOf(t) < 0) outs.push(t); });
@@ -2896,6 +2915,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     toolQty: toolQty,
     extractCartGuardNames: extractCartGuardNames,
     parseMileagePoints: parseMileagePoints,
+    mileageIntervalsOf: mileageIntervalsOf,
     fmtMileage: fmtMileage,
     trackDisturbInfo: trackDisturbInfo,
     vegTriggerInfo: vegTriggerInfo,
@@ -3920,7 +3940,7 @@ window.__JYJ_SEED__ = {"meta":{"date":"2026-12-22","workshop":"湖口线路车�
     return '<div class="empty">' +
       '<div class="empty-ic">计</div>' +
       '<h3>导入作业计划开始研判</h3>' +
-      '<p>支持作业计划表和作业计划变更表两种模板，一次导入一张表，系统自动识别；导入后顶栏仍可随时“更换计划表”。导入后自动核对：负责人岗位与作业项目是否匹配、同一时段负责人/带班人是否冲突、驻站/现场/远方等防护人员是否冲突、补充说明执法仪后括号内人员与驻站/现场列姓名是否一致、补充说明写有小车负责人但工机具没有四轮平板小车/平板车/轨检仪、补充说明跨线人数与职工和劳务工总人数不一致、作业机具头灯数量与总人数不一致、补充说明“小车防护”人名不在现场防护列、转辙/可动心/电务作业非工务配合单位未填电务段、工机具或补充说明有砍枝除草打药但作业项目未列、进网/出网/补充通道里程超出作业地点范围、动道作业未列轨温计、补充说明防护备品套数与现场防护人数不一致、行别列与作业地点行别是否一致（盯控点）；同一工区同一大时间段内有点内外配套计划且计划文字写明“小车方案”时，只提醒点内计划的小车方案（点外计划不提示），点内计划文字写有“小车方案/动火方案/作业方案/动道方案（动道）”或注明“灭火器”的自动提醒，并对行别含“上/下”的点内计划按后台词库提示作业方案、施工方案；并生成只含“工区在哪里干啥+风险提示”的领导汇报概要。</p>' +
+      '<p>支持作业计划表和作业计划变更表两种模板，一次导入一张表，系统自动识别；导入后顶栏仍可随时“更换计划表”。导入后自动核对：负责人岗位与作业项目是否匹配、同一时段负责人/带班人是否冲突、驻站/现场/远方等防护人员是否冲突、补充说明执法仪后括号内人员与驻站/现场列姓名是否一致、补充说明写有小车负责人但工机具没有四轮平板小车/平板车/轨检仪、补充说明跨线人数与职工和劳务工总人数不一致、作业机具列有头灯时头灯数量与总人数不一致（机具未列头灯不研判）、补充说明“小车防护”人名不在现场防护列、转辙/可动心/电务作业非工务配合单位未填电务段、工机具或补充说明有砍枝除草打药但作业项目未列、进网/出网/补充通道里程超出作业地点范围、动道作业未列轨温计、补充说明防护备品套数与现场防护人数不一致、行别列与作业地点行别是否一致（盯控点）；同一工区同一大时间段内有点内外配套计划且计划文字写明“小车方案”时，只提醒点内计划的小车方案（点外计划不提示），点内计划文字写有“小车方案/动火方案/作业方案/动道方案（动道）”或注明“灭火器”的自动提醒，并对行别含“上/下”的点内计划按后台词库提示作业方案、施工方案；并生成只含“工区在哪里干啥+风险提示”的领导汇报概要。</p>' +
       '<div class="btn-row"><button class="btn primary" data-action="import">导入计划表</button><button class="btn ghost" data-action="load-example">载入12月22日示例</button></div>' +
       '</div>';
   }
@@ -4119,7 +4139,7 @@ window.__JYJ_SEED__ = {"meta":{"date":"2026-12-22","workshop":"湖口线路车�
 
     var html = '';
     if (!an.findings.length) {
-      html += '<div class="okcard">本次研判未发现负责人岗位不匹配、负责人/带班人时段冲突、防护人员冲突、驻站联络员与主防护员配比超限、同一负责人重叠计划现场防护员不一致、补充说明执法仪人员与驻站/现场列不一致、小车负责人与作业机具不匹配、跨线人数或头灯数量与总人数不一致、小车防护人不在现场防护列、电务配合单位未填电务段、砍枝除草打药作业项目未列、进网/出网/补充通道里程超出作业地点范围、动道作业未列轨温计、防护备品套数与现场防护人数不一致及行别与作业地点不一致问题，所有工区均正常。</div>';
+      html += '<div class="okcard">本次研判未发现负责人岗位不匹配、负责人/带班人时段冲突、防护人员冲突、驻站联络员与主防护员配比超限、同一负责人重叠计划现场防护员不一致、补充说明执法仪人员与驻站/现场列不一致、小车负责人与作业机具不匹配、跨线人数与总人数不一致、作业机具列有头灯时头灯数量与总人数不一致、小车防护人不在现场防护列、电务配合单位未填电务段、砍枝除草打药作业项目未列、进网/出网/补充通道里程超出作业地点范围、动道作业未列轨温计、防护备品套数与现场防护人数不一致及行别与作业地点不一致问题，所有工区均正常。</div>';
     } else {
       html += '<div class="filter-bar">' +
         '<button class="chip' + (state.sev === 'all' ? ' active' : '') + '" data-action="sev" data-sev="all">全部<span class="n">' + an.findings.length + '</span></button>' +
@@ -4154,7 +4174,7 @@ window.__JYJ_SEED__ = {"meta":{"date":"2026-12-22","workshop":"湖口线路车�
         return '<div class="pass-item"><b>' + esc(p.title) + '</b>' + (p.lines && p.lines.length ? '<div>' + esc(p.lines.join(' ')) + '</div>' : '') + '</div>';
       }).join('') + '</details>';
     }
-    html += '<div class="dnote" style="padding:0 2px">说明：工区筛选只显示存在问题的工区；系统核对负责人岗位与作业项目匹配、负责人/带班人时段冲突、驻站/现场/远方/中间防护人员冲突、驻站联络员与主防护员配比（按不同负责人计）及同一负责人重叠计划现场防护人姓名一致性、补充说明执法仪后括号内人员与驻站/现场列姓名一致性、补充说明写有小车负责人但工机具缺少四轮平板小车/平板车/轨检仪、补充说明跨线人数与职工和劳务工总人数一致性、作业机具头灯数量与总人数一致性、补充说明“小车防护”后人名与现场防护列一致性、转辙/可动心/电务作业非工务配合单位是否填写电务段、工机具或补充说明出现砍枝/除草/打药时作业项目是否列对应字眼、进网位置/出网位置/补充通道里程是否在作业地点里程范围内、动道作业是否列轨温计、补充说明防护备品套数与现场防护人数是否一致，以及行别列与作业地点行别是否一致（盯控点）；冲突等级、配比上限、核对范围和盯控点开关均可在“后台维护”页维护。</div>';
+    html += '<div class="dnote" style="padding:0 2px">说明：工区筛选只显示存在问题的工区；系统核对负责人岗位与作业项目匹配、负责人/带班人时段冲突、驻站/现场/远方/中间防护人员冲突、驻站联络员与主防护员配比（按不同负责人计）及同一负责人重叠计划现场防护人姓名一致性、补充说明执法仪后括号内人员与驻站/现场列姓名一致性、补充说明写有小车负责人但工机具缺少四轮平板小车/平板车/轨检仪、补充说明跨线人数与职工和劳务工总人数一致性、作业机具列有头灯时头灯数量与总人数一致性（未列头灯不研判）、补充说明“小车防护”后人名与现场防护列一致性、转辙/可动心/电务作业非工务配合单位是否填写电务段、工机具或补充说明出现砍枝/除草/打药时作业项目是否列对应字眼、进网位置/出网位置/补充通道里程是否在作业地点里程范围内、动道作业是否列轨温计、补充说明防护备品套数与现场防护人数是否一致，以及行别列与作业地点行别是否一致（盯控点）；冲突等级、配比上限、核对范围和盯控点开关均可在“后台维护”页维护。</div>';
     return html;
   }
 
@@ -4532,7 +4552,7 @@ window.__JYJ_SEED__ = {"meta":{"date":"2026-12-22","workshop":"湖口线路车�
 
     html += '<div class="dcard"><h3>使用说明</h3><div class="dnote" style="margin-top:0;line-height:1.85">' +
       '1. 导入一张日计划表或变更表（.xls / .xlsx），系统自动识别模板，无需同时导入两张；导入后顶栏始终有“更换计划表”入口，可直接导入下一张表覆盖当前数据，无需先清空。<br>' +
-      '2. 研判核对：负责人岗位与作业项目是否匹配；同一时段/重叠时段负责人（含带班人）是否冲突；不同负责人计划之间驻站、现场、远方、中间防护人是否冲突；补充说明执法仪后括号内人员与驻站、现场列姓名是否一致（括号里的人不在驻站/现场列也会提醒）；补充说明写有“小车负责人”但作业机具没有四轮平板小车、平板车、轨检仪时提醒；补充说明跨线人数与职工+劳务工总人数不一致、头灯数量与职工+劳务工总人数不一致时提醒；补充说明“小车防护”后人名不包含在现场防护列时提醒；项目病害含转辙/可动心或补充说明含电务字眼，但非工务配合单位未填电务段时提醒；工机具或补充说明出现砍枝/除草/打药相关字眼，但作业项目未列对应字眼时提醒；进网位置/上道位置、出网位置/下道位置、补充通道的里程超出作业地点里程范围时提醒；涉及动道作业但作业机具未列轨温计时提醒；补充说明防护备品套数与现场防护人数不一致时提醒；行别列与作业地点行别是否一致（盯控点）。岗位对照表、冲突规则、盯控点开关均可在“后台维护”页自行维护。<br>' +
+      '2. 研判核对：负责人岗位与作业项目是否匹配；同一时段/重叠时段负责人（含带班人）是否冲突；不同负责人计划之间驻站、现场、远方、中间防护人是否冲突；补充说明执法仪后括号内人员与驻站、现场列姓名是否一致（括号里的人不在驻站/现场列也会提醒）；补充说明写有“小车负责人”但作业机具没有四轮平板小车、平板车、轨检仪时提醒；补充说明跨线人数与职工+劳务工总人数不一致时提醒；作业机具列有头灯时，头灯数量与职工+劳务工总人数不一致时提醒（机具没有头灯不研判）；补充说明“小车防护”后人名不包含在现场防护列时提醒；项目病害含转辙/可动心或补充说明含电务字眼，但非工务配合单位未填电务段时提醒；工机具或补充说明出现砍枝/除草/打药相关字眼，但作业项目未列对应字眼时提醒；进网位置/上道位置、出网位置/下道位置、补充通道的里程超出作业地点里程范围时提醒；涉及动道作业但作业机具未列轨温计时提醒；补充说明防护备品套数与现场防护人数不一致时提醒；行别列与作业地点行别是否一致（盯控点）。岗位对照表、冲突规则、盯控点开关均可在“后台维护”页自行维护。<br>' +
       '3. 同一工区、同一负责人在大时间段内（重叠或包含）的多条点内/点外配套计划，属同一作业组：负责人不算冲突，组内驻站、现场、远方、中间防护重复也不算冲突；同一负责人跨工区重叠/包含任职，或给其他负责人计划当驻站/防护，仍判冲突。<br>' +
       '4. “方案”页只对点内计划提醒：同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒，点外不提示）；点内文字明确写有“小车方案”也提醒；文字明确写有“动火方案/作业方案/动道方案（动道）”或计划/机具注明“灭火器”的按字面提醒；行别含“上/下”的点内计划，另按后台词库分别判断施工方案、作业方案（两个词库同时命中时分别提醒）；点外不提示；仅供内部审核，不进入领导汇报。<br>' +
       '5. “汇报”页只按工区汇总在哪里作业、干什么、有哪些针对性风险，不含任何研判问题或疑似错误；同一工区同一大时间段内既有点内又有点外计划时，只提示点内计划、不单列点外配套计划；默认使用“极简报”，每条计划压成一行（时间｜点别｜地点｜作业｜负责人｜2—3个重点风险短标签），需要逐条看长风险时可切换“完整版”，复制文本和导出的 Word 文档均随当前所选版式，采用正式报告版式、不带段徽。<br>' +

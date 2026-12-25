@@ -1023,16 +1023,40 @@
     return out;
   }
 
-  function parseMileagePoints(text) {
+  function parseMileageTokens(text) {
     var t = s(text), out = [], m;
     if (!t) return out;
     var re = /K\s*(\d{1,4})\s*(?:[+＋﹢]|\.)\s*(\d{1,3}(?:\.\d+)?)/gi;
-    while ((m = re.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+    while ((m = re.exec(t))) out.push({ start: m.index, end: m.index + m[0].length, meter: parseInt(m[1], 10) * 1000 + parseFloat(m[2]) });
     if (!out.length) {
       var bre = /\[[A-Za-z]+\s*(\d{2,4})\.(\d{1,3})\]/g;
-      while ((m = bre.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+      while ((m = bre.exec(t))) out.push({ start: m.index, end: m.index + m[0].length, meter: parseInt(m[1], 10) * 1000 + parseFloat(m[2]) });
     }
     return out;
+  }
+
+  function parseMileagePoints(text) {
+    return parseMileageTokens(text).map(function (x) { return x.meter; });
+  }
+
+  // 作业地点有多个里程区段时按区段分别判断，避免两段之间的空隙被误当成合法范围
+  function mileageIntervalsOf(text) {
+    var t = s(text), toks = parseMileageTokens(t);
+    if (toks.length < 2) return [];
+    var intervals = [];
+    for (var i = 0; i < toks.length - 1; i++) {
+      var between = t.slice(toks[i].end, toks[i + 1].start);
+      if (between.length <= 12 && /[至到~～—–－-]/.test(between)) {
+        var a = toks[i].meter, b = toks[i + 1].meter;
+        intervals.push({ min: Math.min(a, b), max: Math.max(a, b) });
+      }
+    }
+    if (!intervals.length) {
+      var mn = toks[0].meter, mx = toks[0].meter;
+      toks.forEach(function (x) { if (x.meter < mn) mn = x.meter; if (x.meter > mx) mx = x.meter; });
+      intervals.push({ min: mn, max: mx });
+    }
+    return intervals;
   }
 
   function fmtMileage(m) {
@@ -1545,14 +1569,14 @@
       if (e.kind === 'change') return;
       var note = entryNoteText(e);
       var crossText = [s(e.crossLine), note].filter(Boolean).join('\n');
-      var m = crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*(\d+)\s*人?/);
+      var m = crossText.match(/跨线人数\s*(?:为|共|约|大约)?\s*[:：]?\s*(\d+)\s*[人名]?/);
       if (!m) return;
       crossLineChecked++;
       var cnt = parseInt(m[1], 10);
       var total = staffTotal(e);
       if (total !== null && cnt === total) return;
       crossLineFindings++;
-      var snip = s((crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*\d+\s*人?/) || ['跨线人数：' + cnt + '人'])[0]);
+      var snip = s((crossText.match(/跨线人数\s*(?:为|共|约|大约)?\s*[:：]?\s*\d+\s*[人名]?/) || ['跨线人数：' + cnt + '人'])[0]);
       var staffTxt = s(e.staff) || '未填';
       var laborTxt = s(e.labor) || '未填';
       if (total === null) {
@@ -1571,32 +1595,26 @@
     });
     if (crossLineChecked > 0 && crossLineFindings === 0) addPass('跨线人数与职工、劳务工总人数一致（' + crossLineChecked + ' 条）', ['补充说明/跨线位置写有“跨线人数”的计划，跨线人数均与职工数、劳务工数之和一致。']);
 
-    // ------- 9. 作业计划头灯数量 与 职工+劳务工总人数一致 -------
+    // ------- 9. 作业机具列有头灯时，头灯数量 与 职工+劳务工总人数一致 -------
     var headlampChecked = 0, headlampFindings = 0;
     entries.forEach(function (e) {
       if (e.kind === 'change' || isIndoor(e)) return;
       var total = staffTotal(e);
       if (total === null) return;
-      headlampChecked++;
       var qty = toolQty(e.tools, '头灯');
-      if (qty !== null && qty === total) return;
+      if (qty === null) return; // 机具没有头灯就不研判
+      headlampChecked++;
+      if (qty === total) return;
       headlampFindings++;
       var staffTxt = s(e.staff) || '0';
       var laborTxt = s(e.labor) || '0';
-      var qtyTxt = qty === null ? '未列头灯' : ('头灯' + qty + '个');
-      var lines = [];
-      if (qty === null) {
-        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具中未列“头灯”，按总人数应配 ' + total + ' 个。');
-      } else {
-        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具列“头灯”' + qty + '个，与总人数不一致（应配 ' + total + ' 个）。');
-      }
-      lines.push('作业机具原文：' + (truncText(s(e.tools), 120) || '（空）'));
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具列“头灯”' + qty + '个，与总人数不一致（应配 ' + total + ' 个）。', '作业机具原文：' + (truncText(s(e.tools), 120) || '（空）')];
       addF('关注', 'headlampCountMismatch', '头灯数量与总人数不一致',
-        e.key + ' ' + qtyTxt + '，与职工、劳务工总人数' + total + '人不一致',
+        e.key + ' 头灯' + qty + '个，与职工、劳务工总人数' + total + '人不一致',
         [e.key], lines,
         '在作业机具中按职工与劳务工总人数配齐头灯（共' + total + '个），或核对并更正职工数、劳务工数。', '');
     });
-    if (headlampChecked > 0 && headlampFindings === 0) addPass('头灯数量与职工、劳务工总人数一致（' + headlampChecked + ' 条）', ['作业计划中的头灯数量均与职工数、劳务工数之和一致。']);
+    if (headlampChecked > 0 && headlampFindings === 0) addPass('头灯数量与职工、劳务工总人数一致（' + headlampChecked + ' 条）', ['作业机具列有“头灯”的计划，头灯数量均与职工数、劳务工数之和一致；未列头灯的计划不纳入研判。']);
 
     // ------- 10. 补充说明“小车防护”后人员 必须在现场防护列中 -------
     var cartGuardChecked = 0, cartGuardFindings = 0;
@@ -1672,9 +1690,8 @@
     var mileageChecked = 0, mileageFindings = 0;
     entries.forEach(function (e) {
       var place = s(e.place);
-      var pms = parseMileagePoints(place);
-      if (pms.length < 2) return;
-      var mn = Math.min.apply(null, pms), mx = Math.max.apply(null, pms);
+      var intervals = mileageIntervalsOf(place);
+      if (!intervals.length) return;
       var fields = e.kind === 'change'
         ? [['inPos', '上道位置'], ['outPos', '下道位置'], ['extraPassage', '补充通道']]
         : [['inPos', '进网位置'], ['outPos', '出网位置'], ['extraPassage', '补充通道']];
@@ -1685,14 +1702,16 @@
         var pts = parseMileagePoints(raw);
         if (!pts.length) return;
         any = true;
-        var outPts = pts.filter(function (x) { return x < mn || x > mx; });
+        var outPts = pts.filter(function (x) {
+          return !intervals.some(function (iv) { return x >= iv.min && x <= iv.max; });
+        });
         if (outPts.length) bad.push({ label: f[1], raw: raw, out: outPts });
       });
       if (!any) return;
       mileageChecked++;
       if (!bad.length) return;
       mileageFindings++;
-      var rangeTxt = fmtMileage(mn) + '至' + fmtMileage(mx);
+      var rangeTxt = intervals.map(function (iv) { return fmtMileage(iv.min) + '至' + fmtMileage(iv.max); }).join('、');
       var badTxt = bad.map(function (b) {
         var outs = [];
         b.out.forEach(function (x) { var t = fmtMileage(x); if (outs.indexOf(t) < 0) outs.push(t); });
@@ -1836,6 +1855,7 @@
     toolQty: toolQty,
     extractCartGuardNames: extractCartGuardNames,
     parseMileagePoints: parseMileagePoints,
+    mileageIntervalsOf: mileageIntervalsOf,
     fmtMileage: fmtMileage,
     trackDisturbInfo: trackDisturbInfo,
     vegTriggerInfo: vegTriggerInfo,
