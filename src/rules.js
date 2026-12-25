@@ -943,6 +943,136 @@
     return /四轮平板小车|平板车|平板小车|轨检仪|轨道检查仪/.test(t);
   }
 
+  /* ============ 二之二、补充说明与作业计划一致性研判辅助 ============ */
+  // 变更表没有单独的“补充说明”列，补充说明常写在作业项目末尾的“（1.定位手机……）”括号内
+  function embeddedNoteText(itemsText) {
+    var t = s(itemsText);
+    if (!t) return '';
+    var i1 = t.lastIndexOf('（1.'), i2 = t.lastIndexOf('(1.');
+    var idx = Math.max(i1, i2);
+    if (idx < 0) {
+      i1 = t.lastIndexOf('（1、'); i2 = t.lastIndexOf('(1、');
+      idx = Math.max(i1, i2);
+    }
+    if (idx >= 0) {
+      var seg = t.slice(idx);
+      if (/定位手机|执法仪|防护备品|跨线人数|小车防护|电务|补充内容|补充说明|是否有小车/.test(seg)) return seg;
+    }
+    var tail = t.match(/[（(][^（）()]*(?:定位手机|执法仪|跨线人数|防护备品|小车防护)[\s\S]*$/);
+    return tail ? tail[0] : '';
+  }
+
+  function entryNoteText(e) {
+    var parts = [];
+    if (e && s(e.note)) parts.push(s(e.note));
+    var emb = e ? embeddedNoteText(e.itemsText) : '';
+    if (emb) parts.push(emb);
+    return parts.join('\n');
+  }
+
+  // 仅取作业项目名称（含补充作业项目），不把括号里的补充说明算作作业项目
+  function workItemText(e) {
+    var items = parseItems(e && e.itemsText).map(function (x) { return x.name; });
+    var extra = '';
+    var em = s(e && e.note).match(/补充作业项目\s*[:：]\s*([^\n；;]+)/);
+    if (em) extra = s(em[1]);
+    var out = items.join('\n');
+    if (extra) out += (out ? '\n' : '') + extra;
+    return out;
+  }
+
+  function staffTotal(e) {
+    var a = s(e && e.staff), b = s(e && e.labor);
+    if (!a && !b) return null;
+    var na = parseInt(a.replace(/[^\d]/g, ''), 10);
+    var nb = parseInt(b.replace(/[^\d]/g, ''), 10);
+    if (isNaN(na)) na = 0;
+    if (isNaN(nb)) nb = 0;
+    return na + nb;
+  }
+
+  function toolQty(tools, name) {
+    var t = s(tools);
+    if (!t) return null;
+    var esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp(esc + '(?![\\u4e00-\\u9fa5])\\s*(?:[:：xX×]\\s*)?(?:[（(]\\s*)?(\\d+)?');
+    var m = t.match(re);
+    if (!m) return null;
+    if (m[1] === undefined || m[1] === '') return 1;
+    return parseInt(m[1], 10);
+  }
+
+  function extractCartGuardNames(note) {
+    var t = s(note), out = [], seen = {};
+    if (!t) return out;
+    t = t.replace(/(?:无|没有|未设|不设|无需|不用)\s*小车防护(?:员|人员)?/g, '');
+    var re = /小车防护(?:负责人|人员|员)?\s*(?:[:：]|为|是)?\s*([^；;。\n\r]*)/g, m;
+    while ((m = re.exec(t))) {
+      var seg = s(m[1] || '');
+      if (!seg) continue;
+      var cut = seg.search(/是否有小车|小车负责|小车方案|防护备品|定位手机|\d+\s*[.、]/);
+      if (cut >= 0) seg = seg.slice(0, cut);
+      seg = seg.replace(/^[由给]\s*/, '').replace(/(?:担任|负责)[\s\S]*$/, '');
+      splitPersons(seg).forEach(function (p) {
+        var nm = s(p.name).replace(/\s+/g, '');
+        if (!nm || /^(无|没有|未设|不设|无需|不用|方案|人员|现场|防护)$/.test(nm)) return;
+        if (nm.length > 8) return;
+        if (!seen[nm]) { seen[nm] = 1; out.push(nm); }
+      });
+    }
+    return out;
+  }
+
+  function parseMileagePoints(text) {
+    var t = s(text), out = [], m;
+    if (!t) return out;
+    var re = /K\s*(\d{1,4})\s*(?:[+＋﹢]|\.)\s*(\d{1,3}(?:\.\d+)?)/gi;
+    while ((m = re.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+    if (!out.length) {
+      var bre = /\[[A-Za-z]+\s*(\d{2,4})\.(\d{1,3})\]/g;
+      while ((m = bre.exec(t))) out.push(parseInt(m[1], 10) * 1000 + parseFloat(m[2]));
+    }
+    return out;
+  }
+
+  function fmtMileage(m) {
+    var total = Math.round(Number(m) || 0);
+    var km = Math.floor(total / 1000), r = total - km * 1000;
+    return 'K' + km + '+' + (r < 10 ? '00' : r < 100 ? '0' : '') + r;
+  }
+
+  // 轨温计：只认真正扰动道床/轨道几何的动道作业，避免把“钢轨磨耗测量、打磨、巡检”等误判为动道
+  var TRACK_DISTURB_KW = ['起道', '起拨', '捣固', '改道', '拨道', '轨距调整', '调整轨距', '方正轨枕', '抽换轨枕', '清挖翻浆', '清筛', '破底', '换轨', '换岔', '换枕', '更换道岔', '更换钢轨', '更换轨枕', '更换尖轨', '更换基本轨', '更换辙叉', '更换护轨', '更换枕木', '成组更换', '成段更换', '插入道岔', '焊轨', '钢轨焊接', '焊接钢轨', '铝热焊', '铝热焊接', '拨接', '应力放散', '锚固'];
+
+  function trackDisturbInfo(e) {
+    if (!e || isIndoor(e)) return null;
+    var wt = workItemText(e);
+    var litText = [s(e.planScheme), entryNoteText(e)].join('\n');
+    var lit = schemeLiteralHit(litText, '动道');
+    var hit = containsAny(wt, TRACK_DISTURB_KW);
+    if (!hit && !lit) return null;
+    var desc = [];
+    if (hit) desc.push('作业项目含“' + hit + '”');
+    if (lit) desc.push('计划文字含“动道”');
+    return { desc: desc.join('，'), items: wt || s(e.itemsText) };
+  }
+
+  function vegTriggerInfo(e) {
+    var hits = [];
+    var tools = s(e && e.tools);
+    var note = entryNoteText(e);
+    var tk = containsAny(tools, ['砍刀', '镰刀', '割草机', '割灌机', '除草机', '打药机', '喷雾器', '喷药器', '修枝剪', '高枝剪', '油锯', '电锯', '砍枝', '除草', '打药']);
+    if (tk) hits.push({ src: '作业机具', kw: tk });
+    var nk = containsAny(note, ['砍枝', '除草', '打药', '砍树', '修剪', '剪枝', '喷洒']);
+    if (nk) hits.push({ src: '补充说明', kw: nk });
+    return hits;
+  }
+
+  function truncText(t, n) {
+    t = s(t).replace(/\s+/g, ' ');
+    return t.length > n ? t.slice(0, n) + '…' : t;
+  }
+
   /* ============ 研判主流程 ============ */
   function overlap(a, b) {
     if (a.start === null || a.start === undefined || b.start === null || b.start === undefined) return null;
@@ -1409,6 +1539,217 @@
     });
     if (cartToolChecked > 0 && cartToolFindings === 0) addPass('小车负责人与作业机具匹配（' + cartToolChecked + ' 条）', ['补充说明写有“小车负责人”的计划，作业机具均列有四轮平板小车、平板车或轨检仪。']);
 
+    // ------- 8. 补充说明跨线人数 与 职工+劳务工总人数一致 -------
+    var crossLineChecked = 0, crossLineFindings = 0;
+    entries.forEach(function (e) {
+      if (e.kind === 'change') return;
+      var note = entryNoteText(e);
+      var crossText = [s(e.crossLine), note].filter(Boolean).join('\n');
+      var m = crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*(\d+)\s*人?/);
+      if (!m) return;
+      crossLineChecked++;
+      var cnt = parseInt(m[1], 10);
+      var total = staffTotal(e);
+      if (total !== null && cnt === total) return;
+      crossLineFindings++;
+      var snip = s((crossText.match(/跨线人数\s*(?:为|共)?\s*[:：]?\s*\d+\s*人?/) || ['跨线人数：' + cnt + '人'])[0]);
+      var staffTxt = s(e.staff) || '未填';
+      var laborTxt = s(e.labor) || '未填';
+      if (total === null) {
+        addF('关注', 'crossLineCountMismatch', '跨线人数与总人数不一致',
+          e.key + ' 写了跨线人数，但未填职工、劳务工总人数',
+          [e.key],
+          ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明/跨线位置写有“' + snip + '”（跨线 ' + cnt + ' 人），但职工数为“' + staffTxt + '”、劳务工为“' + laborTxt + '”，无法核对总人数。', '原文：' + truncText(crossText, 120)],
+          '补填作业计划表中的职工数和劳务工数，并核对跨线人数是否与职工、劳务工总人数一致。', '');
+      } else {
+        addF('关注', 'crossLineCountMismatch', '跨线人数与总人数不一致',
+          e.key + ' 跨线人数' + cnt + '人与职工、劳务工总人数' + total + '人不一致',
+          [e.key],
+          ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明/跨线位置写有“' + snip + '”；作业计划表职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人，与跨线人数 ' + cnt + ' 人不一致。', '原文：' + truncText(crossText, 120)],
+          '核对跨线人数与作业人数：按实际跨线人员修改补充说明中的跨线人数，或调整职工、劳务工人数，确保两者一致。', '');
+      }
+    });
+    if (crossLineChecked > 0 && crossLineFindings === 0) addPass('跨线人数与职工、劳务工总人数一致（' + crossLineChecked + ' 条）', ['补充说明/跨线位置写有“跨线人数”的计划，跨线人数均与职工数、劳务工数之和一致。']);
+
+    // ------- 9. 作业计划头灯数量 与 职工+劳务工总人数一致 -------
+    var headlampChecked = 0, headlampFindings = 0;
+    entries.forEach(function (e) {
+      if (e.kind === 'change' || isIndoor(e)) return;
+      var total = staffTotal(e);
+      if (total === null) return;
+      headlampChecked++;
+      var qty = toolQty(e.tools, '头灯');
+      if (qty !== null && qty === total) return;
+      headlampFindings++;
+      var staffTxt = s(e.staff) || '0';
+      var laborTxt = s(e.labor) || '0';
+      var qtyTxt = qty === null ? '未列头灯' : ('头灯' + qty + '个');
+      var lines = [];
+      if (qty === null) {
+        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具中未列“头灯”，按总人数应配 ' + total + ' 个。');
+      } else {
+        lines.push('计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：职工数 ' + staffTxt + ' 人、劳务工 ' + laborTxt + ' 人，合计 ' + total + ' 人；作业机具列“头灯”' + qty + '个，与总人数不一致（应配 ' + total + ' 个）。');
+      }
+      lines.push('作业机具原文：' + (truncText(s(e.tools), 120) || '（空）'));
+      addF('关注', 'headlampCountMismatch', '头灯数量与总人数不一致',
+        e.key + ' ' + qtyTxt + '，与职工、劳务工总人数' + total + '人不一致',
+        [e.key], lines,
+        '在作业机具中按职工与劳务工总人数配齐头灯（共' + total + '个），或核对并更正职工数、劳务工数。', '');
+    });
+    if (headlampChecked > 0 && headlampFindings === 0) addPass('头灯数量与职工、劳务工总人数一致（' + headlampChecked + ' 条）', ['作业计划中的头灯数量均与职工数、劳务工数之和一致。']);
+
+    // ------- 10. 补充说明“小车防护”后人员 必须在现场防护列中 -------
+    var cartGuardChecked = 0, cartGuardFindings = 0;
+    entries.forEach(function (e) {
+      var note = entryNoteText(e);
+      var names = extractCartGuardNames(note);
+      if (!names.length) return;
+      cartGuardChecked++;
+      var siteRaw = s(e.siteGuard);
+      var siteNames = splitPersons(e.siteGuard).map(function (p) { return p.name; });
+      var miss = names.filter(function (n) {
+        if (siteRaw.indexOf(n) >= 0) return false;
+        return !siteNames.some(function (sn) { return sn.indexOf(n) >= 0; });
+      });
+      if (!miss.length) return;
+      cartGuardFindings++;
+      var sm = note.match(/小车防护(?:负责人|人员|员)?[^；;\n]*/);
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明写“小车防护：' + names.join('、') + '”；现场防护列为“' + (siteRaw || '（空）') + '”。' + miss.map(function (n) { return '“' + n + '”'; }).join('、') + '未包含在现场防护人员姓名中。'];
+      if (sm) lines.push('补充说明原文（小车防护部分）：' + truncText(sm[0], 100));
+      addF('关注', 'cartGuardMismatch', '小车防护与现场防护不一致',
+        e.key + ' 补充说明小车防护“' + miss.join('、') + '”不在现场防护列中',
+        [e.key], lines,
+        '核对补充说明“小车防护”后的人员姓名与作业计划现场防护列：小车防护人员必须在现场防护列中（现场防护姓名包含该姓名即可），不一致时修改补充说明或现场防护人员。', miss[0]);
+    });
+    if (cartGuardChecked > 0 && cartGuardFindings === 0) addPass('小车防护人员与现场防护列一致（' + cartGuardChecked + ' 条）', ['补充说明写有“小车防护”的计划，其后人员姓名均包含在现场防护列中。']);
+
+    // ------- 11. 转辙、可动心或补充说明电务 → 非工务配合单位应有电务段 -------
+    var elecChecked = 0, elecFindings = 0;
+    entries.forEach(function (e) {
+      var disease = s(e.disease);
+      var note = entryNoteText(e);
+      var coop = s(e.nonRailCoop);
+      var why = [];
+      var dm = disease.match(/转辙|可动心/);
+      if (dm) why.push('项目病害含“' + dm[0] + '”');
+      var nm = note.match(/电务[^；;。\n]*/);
+      if (nm) why.push('补充说明含“' + truncText(nm[0], 40) + '”');
+      if (!why.length) return;
+      elecChecked++;
+      if (coop.indexOf('电务段') >= 0) return;
+      elecFindings++;
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：' + why.join('；') + '；但“非工务配合单位”列为“' + (coop || '（空）') + '”，未找到“电务段”字眼。'];
+      if (disease) lines.push('项目病害摘录：' + truncText(disease, 100));
+      addF('关注', 'electricCoopMissing', '非工务配合单位缺少电务段',
+        e.key + ' 涉及转辙/可动心或电务作业，非工务配合单位未填电务段',
+        [e.key], lines,
+        '涉及转辙、可动心轨或补充说明写明电务配合时，应在“非工务配合单位”列填写电务段（如南昌电务段）；确无需电务配合的，请核实并修正项目病害或补充说明。', '');
+    });
+    if (elecChecked > 0 && elecFindings === 0) addPass('转辙、可动心及电务配合单位已填写电务段（' + elecChecked + ' 条）', ['项目病害含转辙、可动心字眼或补充说明含电务字眼的计划，“非工务配合单位”列均填写了电务段。']);
+
+    // ------- 12. 工机具或补充说明有砍枝、除草、打药 → 作业项目应有对应字眼 -------
+    var vegChecked = 0, vegFindings = 0;
+    entries.forEach(function (e) {
+      var triggers = vegTriggerInfo(e);
+      if (!triggers.length) return;
+      vegChecked++;
+      var wt = workItemText(e);
+      var hit = containsAny(wt, ['砍枝', '除草', '打药']);
+      if (hit) return;
+      vegFindings++;
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：' + triggers.map(function (x) { return x.src + '出现“' + x.kw + '”'; }).join('、') + '；但作业项目未找到“砍枝 / 除草 / 打药”字眼。'];
+      lines.push('作业项目摘录：' + (truncText(wt, 120) || '（空）'));
+      if (s(e.tools)) lines.push('作业机具摘录：' + truncText(s(e.tools), 100));
+      if (s(e.note)) lines.push('补充说明摘录：' + truncText(entryNoteText(e), 120));
+      addF('关注', 'vegetationItemMissing', '砍枝除草打药作业项目未列',
+        e.key + ' 工机具/补充说明涉及砍枝、除草、打药，但作业项目未列相应字眼',
+        [e.key], lines,
+        '核对作业项目与工机具、补充说明：如实际有砍枝、除草、打药作业，应在作业项目中补充“砍枝 / 除草 / 打药”相应项目；如不涉及，应删除相应工机具或补充说明。', '');
+    });
+    if (vegChecked > 0 && vegFindings === 0) addPass('砍枝除草打药作业项目一致（' + vegChecked + ' 条）', ['工机具或补充说明涉及砍枝、除草、打药的计划，作业项目均列有对应字眼。']);
+
+    // ------- 13. 进网地址、出网位置、补充通道的里程 应在作业地点里程范围内 -------
+    var mileageChecked = 0, mileageFindings = 0;
+    entries.forEach(function (e) {
+      var place = s(e.place);
+      var pms = parseMileagePoints(place);
+      if (pms.length < 2) return;
+      var mn = Math.min.apply(null, pms), mx = Math.max.apply(null, pms);
+      var fields = e.kind === 'change'
+        ? [['inPos', '上道位置'], ['outPos', '下道位置'], ['extraPassage', '补充通道']]
+        : [['inPos', '进网位置'], ['outPos', '出网位置'], ['extraPassage', '补充通道']];
+      var bad = [], any = false;
+      fields.forEach(function (f) {
+        var raw = s(e[f[0]]);
+        if (!raw) return;
+        var pts = parseMileagePoints(raw);
+        if (!pts.length) return;
+        any = true;
+        var outPts = pts.filter(function (x) { return x < mn || x > mx; });
+        if (outPts.length) bad.push({ label: f[1], raw: raw, out: outPts });
+      });
+      if (!any) return;
+      mileageChecked++;
+      if (!bad.length) return;
+      mileageFindings++;
+      var rangeTxt = fmtMileage(mn) + '至' + fmtMileage(mx);
+      var badTxt = bad.map(function (b) {
+        var outs = [];
+        b.out.forEach(function (x) { var t = fmtMileage(x); if (outs.indexOf(t) < 0) outs.push(t); });
+        return b.label + '“' + truncText(b.raw, 60) + '”（里程 ' + outs.join('、') + ' 超出）';
+      }).join('；');
+      var badLabels = [];
+      bad.forEach(function (b) { if (badLabels.indexOf(b.label) < 0) badLabels.push(b.label); });
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：作业地点里程范围为 ' + rangeTxt + '；' + badTxt + '，超出作业地点里程范围。', '作业地点原文：' + truncText(place, 110)];
+      addF('关注', 'mileageOutOfRange', '进网出网或补充通道里程超出作业地点范围',
+        e.key + ' ' + badLabels.join('/') + '里程超出作业地点范围（' + rangeTxt + '）',
+        [e.key], lines,
+        '核对作业门进网地址（进网位置/上道位置）、出网位置及补充通道的里程，确保都在作业地点里程范围内；不一致时修改相应位置或作业地点范围。', '');
+    });
+    if (mileageChecked > 0 && mileageFindings === 0) addPass('进网、出网及补充通道里程均在作业地点范围内（' + mileageChecked + ' 条）', ['作业地点有明确里程范围的计划，进网位置/上道位置、出网位置及补充通道的里程均在作业地点范围内。']);
+
+    // ------- 14. 涉及动道作业 → 作业计划应有轨温计 -------
+    var thermoChecked = 0, thermoFindings = 0;
+    entries.forEach(function (e) {
+      var td = trackDisturbInfo(e);
+      if (!td) return;
+      thermoChecked++;
+      var qty = toolQty(e.tools, '轨温计');
+      if (qty !== null && qty > 0) return;
+      thermoFindings++;
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：涉及动道作业（' + td.desc + '），但作业机具' + (qty === 0 ? '中“轨温计”数量为 0' : '中未列“轨温计”') + '。', '作业项目摘录：' + truncText(td.items, 120)];
+      if (s(e.tools)) lines.push('作业机具原文：' + truncText(s(e.tools), 110));
+      addF('关注', 'trackThermometerMissing', '动道作业未配轨温计',
+        e.key + ' 涉及动道作业（' + td.desc + '），作业机具未列轨温计',
+        [e.key], lines,
+        '凡涉及起道、拨道、改道、捣固、更换道岔/钢轨/轨枕、清筛、破底等动道作业，应在作业机具中配备并填写“轨温计”，并按规定测量轨温。', '');
+    });
+    if (thermoChecked > 0 && thermoFindings === 0) addPass('动道作业已配轨温计（' + thermoChecked + ' 条）', ['涉及动道作业的计划，作业机具均列有轨温计。']);
+
+    // ------- 15. 补充说明防护备品套数 与 现场防护人数一致 -------
+    var supplyChecked = 0, supplyFindings = 0;
+    entries.forEach(function (e) {
+      var note = entryNoteText(e);
+      if (!note) return;
+      var m = note.match(/防护(?:员)?备品(?:数量|套数)?\s*[:：]?\s*(\d+)\s*套/);
+      if (!m) return;
+      supplyChecked++;
+      var n = parseInt(m[1], 10);
+      var siteRaw = s(e.siteGuard);
+      var gn = [];
+      splitPersons(e.siteGuard).forEach(function (p) { if (p.name && gn.indexOf(p.name) < 0) gn.push(p.name); });
+      var gc = gn.length;
+      if (n === gc) return;
+      supplyFindings++;
+      var snippet = s((note.match(/防护(?:员)?备品[^；;，。\n]*/) || [m[0]])[0]);
+      var lines = ['计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明写有“' + snippet + '”（防护备品 ' + n + ' 套），现场防护列为“' + (siteRaw || '（空）') + '”' + (gc ? '，共 ' + gc + ' 名现场防护人员' : '，未填现场防护人员') + '，备品套数与现场防护人数不一致。'];
+      addF('关注', 'guardSupplyMismatch', '防护备品套数与现场防护人数不一致',
+        e.key + ' 防护备品' + n + '套与现场防护' + gc + '人不一致',
+        [e.key], lines,
+        '按现场防护人数配齐防护备品套数（1 名现场防护员配 1 套），修改补充说明中的备品套数或调整现场防护人员。', '');
+    });
+    if (supplyChecked > 0 && supplyFindings === 0) addPass('防护备品套数与现场防护人数一致（' + supplyChecked + ' 条）', ['补充说明写有“防护备品×套”的计划，备品套数均与现场防护列人数一致。']);
+
     // 排序：严重 > 关注 > 提示
     var lvRank = { '严重': 0, '关注': 1, '提示': 2 };
     findings.sort(function (x, y) {
@@ -1489,6 +1830,16 @@
     checkGuardNoteNames: checkGuardNoteNames,
     mentionsCartLeader: mentionsCartLeader,
     hasCartTool: hasCartTool,
+    entryNoteText: entryNoteText,
+    workItemText: workItemText,
+    staffTotal: staffTotal,
+    toolQty: toolQty,
+    extractCartGuardNames: extractCartGuardNames,
+    parseMileagePoints: parseMileagePoints,
+    fmtMileage: fmtMileage,
+    trackDisturbInfo: trackDisturbInfo,
+    vegTriggerInfo: vegTriggerInfo,
+    TRACK_DISTURB_KW: TRACK_DISTURB_KW,
     STD: STD,
     DEFAULT_RANK_TIERS: DEFAULT_RANK_TIERS,
     getRankTiers: getRankTiers,
