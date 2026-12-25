@@ -5,6 +5,7 @@
   var LS_KEY = 'jhyj_v2';
   var KW_KEY = 'jhyj_scheme_kw_v2';
   var OLD_KW_KEY = 'jhyj_scheme_kw_v1';
+  var LEGACY_WORK_KW = ['起道', '起拨', '捣固', '改道', '拨道', '轨距调整', '调整轨距', '整理道床', '匀砟', '垫抽木片', '垫木片', '补充道砟', '方正轨枕', '抽换轨枕', '打磨', '磨光', '更换', '整修', '防断', '巡检', '检查', '探伤', '测量', '涂油', '砍枝', '除草', '打药', '紧固', '补充', '方正', '调整', '复紧'];
   var PR_KEY = 'jhyj_post_rules_v2';
   var CR_KEY = 'jhyj_conflict_rules_v2';
   var RISK_KEY = 'jhyj_risk_rules_v1';
@@ -14,10 +15,31 @@
   var LOGO_KEY = 'jhyj_brand_logo_v2';
   var UNIT_KEY = 'jhyj_unit_name_v1';
   var DEFAULT_UNIT_NAME = '九江桥工段 · 湖口线路车间';
+  var APP_VERSION = '1.0.7';
+  var APP_UPDATES = [
+    { version: '1.0.7', date: '2026-12-23', items: ['作业方案默认关键词调整为：起道、起拨、捣固、改道、拨道、轨距调整、调整轨距、方正轨枕、抽换轨枕、清挖翻浆、清筛、破底；新增补充说明“执法仪：编号（姓名）”后括号内人员与驻站、现场列姓名核对，驻站或现场列包含括号内姓名即视为一致，不包含时提醒；新增补充说明写有“小车负责人”但作业机具没有四轮平板小车、平板车、轨检仪时的提醒；领导汇报极简报、完整版及复制概要、导出文档自动补充识别补充说明中“作业地点、作业位置、位置”字眼后面的位置。'] },
+    { version: '1.0.6', date: '2026-12-23', items: ['导出核对页计划日期统一显示为年月日格式（兼容旧缓存中的 Excel 日期数字）；“作业地点”字段取消红字加粗；作业等级内容改为加粗标黄；补充说明里的“作业地点”字眼及其后地点内容保持标红，并新增“动火方案”标红。'] },
+    { version: '1.0.5', date: '2026-12-23', items: ['导出核对页读取原表隐藏列设置，隐藏列不再显示（按原表从左到右展示未隐藏的有效列，项目病害等可见列完整保留）；同一负责人同工区的点内/点外配套计划改为在同一张卡片内左右分栏对比查看；页面宽度自适应电脑与手机，手机窄屏适配不横向溢出；驻站、现场、远方等防护列继续标红。'] },
+    { version: '1.0.4', date: '2026-12-23', items: ['导出核对页恢复“项目病害”并展示原表格全部非空列（按原表从左到右列顺序，不改写、不折叠）；去掉无意义的“已核对”勾选和进度统计；同一负责人同工区的点内/点外配套计划合并到同一张卡片内对比；页面顶部新增工区、负责人、驻站、现场筛选；确认离线单文件导出不依赖外网。'] },
+    { version: '1.0.3', date: '2026-12-23', items: ['后台维护的版本号与历次更新记录支持折叠；导出核对页改为按原表格从左到右的列顺序展示关键列，不改写、不合并、不折叠，全部计划平铺展示，版面更紧凑。'] },
+    { version: '1.0.2', date: '2026-12-23', items: ['新增“导出核对页（发群）”功能：离线生成单文件手机竖版核对页面，全部计划逐条展示不省略；负责人、行别、登记站、防护员、补充说明里的“作业地点”字眼、小车方案、作业方案、非工务配合单位内容标红提醒；支持逐条勾选“已核对”并自动统计进度。'] },
+    { version: '1.0.1', date: '2026-12-22', items: ['新增驻站联络员与主防护员配比研判、同负责人重叠计划现场防护员一致性核对；优化启动动画、应用图标及手机端界面适配。'] },
+    { version: '1.0.0', date: '2026-12-22', items: ['首个版本：支持作业计划表/变更表导入、负责人岗位匹配、时段冲突、防护冲突、行别盯控、方案提醒、汇报概括和后台配置统一模板维护。'] }
+  ];
   var state = { data: null, analysis: null, tab: 'plans', ftype: 'all', gq: 'all', fgq: 'all', sev: 'all', fkind: 'all', briefRisk: 'brief', logo: '', defaultLogo: '', unitName: DEFAULT_UNIT_NAME, findMap: {}, schemes: null, pendingAdminImport: '' };
   var WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
   function $(id) { return document.getElementById(id); }
+  // 表格解析组件按需加载：启动时只当普通文本存放，首次导入/导出表格时才执行，减少启动 CPU 占用
+  function ensureXlsx() {
+    if (window.XLSX && window.XLSX.utils) return;
+    var holder = $('xlsx-lib');
+    if (!holder) throw new Error('表格解析组件未找到');
+    var sc = document.createElement('script');
+    sc.textContent = holder.textContent;
+    document.head.appendChild(sc);
+    if (!window.XLSX || !window.XLSX.utils) throw new Error('表格解析组件加载失败');
+  }
   function esc(v) {
     return String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -58,6 +80,7 @@
     });
   }
   function saveWorkbook(wb, filename, okMsg) {
+    ensureXlsx();
     if (isPlusApp()) {
       try {
         var blob = XLSX.write(wb, { bookType: 'xlsx', type: 'blob' });
@@ -76,6 +99,8 @@
     if (f.type === 'directionMismatch') return '行别不一致';
     if (f.type === 'guardRatio') return '配比超限';
     if (f.type === 'guardLeaderGuardDiff') return '防护员不一致';
+    if (f.type === 'guardNoteMismatch') return '执法仪人员不一致';
+    if (f.type === 'cartToolMissing') return '小车机具不匹配';
     return '防护冲突';
   }
 
@@ -100,11 +125,24 @@
   }
   function loadSchemeKw() {
     try {
+      function migrateLegacy(cfg) {
+        if (!cfg) return cfg;
+        if (Object.prototype.toString.call(cfg.work) === '[object Array]' && cfg.work.join('|') === LEGACY_WORK_KW.join('|')) {
+          cfg.work = R.DEFAULT_SCHEME_KW.work.slice();
+        }
+        return cfg;
+      }
       var raw = localStorage.getItem(KW_KEY);
-      if (raw) { R.setSchemeKw(JSON.parse(raw)); return; }
+      if (raw) {
+        var cfg = migrateLegacy(JSON.parse(raw));
+        R.setSchemeKw(cfg);
+        persistSchemeKw();
+        return;
+      }
       var old = localStorage.getItem(OLD_KW_KEY);
       if (old) {
-        R.setSchemeKw(JSON.parse(old));
+        var oldCfg = migrateLegacy(JSON.parse(old));
+        R.setSchemeKw(oldCfg);
         persistSchemeKw();
         localStorage.removeItem(OLD_KW_KEY);
       }
@@ -258,7 +296,7 @@
     return '<div class="empty">' +
       '<div class="empty-ic">计</div>' +
       '<h3>导入作业计划开始研判</h3>' +
-      '<p>支持作业计划表和作业计划变更表两种模板，一次导入一张表，系统自动识别；导入后顶栏仍可随时“更换计划表”。导入后自动核对：负责人岗位与作业项目是否匹配、同一时段负责人/带班人是否冲突、驻站/现场/远方等防护人员是否冲突、行别列与作业地点行别是否一致（盯控点）；同一工区同一大时间段内有点内外配套计划且计划文字写明“小车方案”时，只提醒点内计划的小车方案（点外计划不提示），点内计划文字写有“小车方案/动火方案/作业方案/动道方案（动道）”或注明“灭火器”的自动提醒，并对行别含“上/下”的点内计划按后台词库提示作业方案、施工方案；并生成只含“工区在哪里干啥+风险提示”的领导汇报概要。</p>' +
+      '<p>支持作业计划表和作业计划变更表两种模板，一次导入一张表，系统自动识别；导入后顶栏仍可随时“更换计划表”。导入后自动核对：负责人岗位与作业项目是否匹配、同一时段负责人/带班人是否冲突、驻站/现场/远方等防护人员是否冲突、补充说明执法仪后括号内人员与驻站/现场列姓名是否一致、补充说明写有小车负责人但工机具没有四轮平板小车/平板车/轨检仪、行别列与作业地点行别是否一致（盯控点）；同一工区同一大时间段内有点内外配套计划且计划文字写明“小车方案”时，只提醒点内计划的小车方案（点外计划不提示），点内计划文字写有“小车方案/动火方案/作业方案/动道方案（动道）”或注明“灭火器”的自动提醒，并对行别含“上/下”的点内计划按后台词库提示作业方案、施工方案；并生成只含“工区在哪里干啥+风险提示”的领导汇报概要。</p>' +
       '<div class="btn-row"><button class="btn primary" data-action="import">导入计划表</button><button class="btn ghost" data-action="load-example">载入12月22日示例</button></div>' +
       '</div>';
   }
@@ -324,7 +362,8 @@
       '<span class="hero-pill">关注<b style="color:#FFD08A">' + cnt['关注'] + '</b></span>' +
       '<span class="hero-pill">提示<b style="color:#A9C6FF">' + cnt['提示'] + '</b></span>' +
       (an.passes.length ? '<span class="hero-pill">已核实正常<b style="color:#9FE6B8">' + an.passes.length + '</b></span>' : '') +
-      '</div></div>';
+      '</div>' +
+      '<div class="hero-actions"><button class="hero-export" type="button" data-action="export-check">导出核对页（发群）</button><span class="hero-export-hint">单文件离线 · 手机竖屏查看 · 全部计划不省略</span></div></div>';
 
     // 筛选：只看“有问题”时，工区下拉只列出有问题的工区
     var gqSource = state.ftype === 'issue' ? state.data.entries.filter(function (e) { return (an.issueByEntry[e.key] || []).length; }) : state.data.entries;
@@ -456,7 +495,7 @@
 
     var html = '';
     if (!an.findings.length) {
-      html += '<div class="okcard">本次研判未发现负责人岗位不匹配、负责人/带班人时段冲突、防护人员冲突、驻站联络员与主防护员配比超限、同一负责人重叠计划现场防护员不一致及行别与作业地点不一致问题，所有工区均正常。</div>';
+      html += '<div class="okcard">本次研判未发现负责人岗位不匹配、负责人/带班人时段冲突、防护人员冲突、驻站联络员与主防护员配比超限、同一负责人重叠计划现场防护员不一致、补充说明执法仪人员与驻站/现场列不一致、小车负责人与作业机具不匹配及行别与作业地点不一致问题，所有工区均正常。</div>';
     } else {
       html += '<div class="filter-bar">' +
         '<button class="chip' + (state.sev === 'all' ? ' active' : '') + '" data-action="sev" data-sev="all">全部<span class="n">' + an.findings.length + '</span></button>' +
@@ -491,7 +530,7 @@
         return '<div class="pass-item"><b>' + esc(p.title) + '</b>' + (p.lines && p.lines.length ? '<div>' + esc(p.lines.join(' ')) + '</div>' : '') + '</div>';
       }).join('') + '</details>';
     }
-    html += '<div class="dnote" style="padding:0 2px">说明：工区筛选只显示存在问题的工区；系统核对负责人岗位与作业项目匹配、负责人/带班人时段冲突、驻站/现场/远方/中间防护人员冲突、驻站联络员与主防护员配比（按不同负责人计）及同一负责人重叠计划现场防护人姓名一致性，以及行别列与作业地点行别是否一致（盯控点）；冲突等级、配比上限、核对范围和盯控点开关均可在“后台维护”页维护。</div>';
+    html += '<div class="dnote" style="padding:0 2px">说明：工区筛选只显示存在问题的工区；系统核对负责人岗位与作业项目匹配、负责人/带班人时段冲突、驻站/现场/远方/中间防护人员冲突、驻站联络员与主防护员配比（按不同负责人计）及同一负责人重叠计划现场防护人姓名一致性、补充说明执法仪后括号内人员与驻站/现场列姓名一致性、补充说明写有小车负责人但工机具缺少四轮平板小车/平板车/轨检仪，以及行别列与作业地点行别是否一致（盯控点）；冲突等级、配比上限、核对范围和盯控点开关均可在“后台维护”页维护。</div>';
     return html;
   }
 
@@ -523,7 +562,7 @@
         var n = g.confirmed.length + g.check.length;
         return '<span class="ss-pill">' + esc(g.name) + '<b>' + n + '</b></span>';
       }).join('') + '</div>' +
-      '<div class="ss-note">小车方案：同一工区同一大时间段内有多条点内外配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内计划一律提醒），点外计划不提示；点内文字明确写有“小车方案”也提醒；动火方案：点内文字明确写有“动火方案”或计划/机具注明“灭火器”；作业/施工方案：点内且行别含“上/下”的计划，按后台词库判断（施工＞作业方案，不重复叠加）；点外计划一律不提示；方案提醒不进入领导汇报。</div></div>';
+      '<div class="ss-note">小车方案：同一工区同一大时间段内有多条点内外配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内计划一律提醒），点外计划不提示；点内文字明确写有“小车方案”也提醒；动火方案：点内文字明确写有“动火方案”或计划/机具注明“灭火器”；作业/施工方案：点内且行别含“上/下”的计划，按后台词库判断（施工与作业词库分别判断，命中哪个提醒哪个，同时命中时分别提醒）；点外计划一律不提示；方案提醒不进入领导汇报。</div></div>';
     schemes.forEach(function (g) {
       var n = g.confirmed.length + g.check.length;
       html += '<div class="dcard scheme-card">' +
@@ -548,7 +587,7 @@
       }
       html += '</div>';
     });
-    html += '<div class="dnote" style="padding:0 2px">识别口径：只看点内计划；小车方案——同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒），点外不提示；动火方案——“动火方案”或计划/机具注明“灭火器”；作业/施工方案——“作业方案/动道方案（动道）”或行别含“上/下”按后台词库判断（施工优先于作业方案），点外计划不提示。方案关键词可在“后台维护”页维护。</div>';
+    html += '<div class="dnote" style="padding:0 2px">识别口径：只看点内计划；小车方案——同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒），点外不提示；动火方案——“动火方案”或计划/机具注明“灭火器”；作业/施工方案——“作业方案/动道方案（动道）”，或行别为“站内”按站内词库分别判断、行别含“上/下”按上/下行词库分别判断（施工与作业词库可分别提醒），点外计划不提示。方案关键词可在“后台维护”页维护。</div>';
     return html;
   }
 
@@ -736,6 +775,17 @@
   function renderData() {
     var d = state.data, meta = d ? (d.meta || {}) : {};
     var html = '';
+    html += '<div class="dcard" id="version-admin"><details class="ver-fold">' +
+      '<summary><span class="ver-sum-title">版本号与历次更新记录</span><span class="ver-sum-cur">当前版本 <b>v' + esc(APP_VERSION) + '</b></span><span class="ver-sum-tip">点击展开 / 收起</span></summary>' +
+      '<div class="ver-body">' +
+      '<div class="ver-now"><span>当前版本</span><b>v' + esc(APP_VERSION) + '</b><span class="ver-tip">每次打包统一登记版本号及自上次打包以来的重要更新</span></div>' +
+      '<div class="ver-list">' +
+      APP_UPDATES.map(function (u) {
+        return '<div class="ver-item"><div class="ver-head"><b>v' + esc(u.version) + '</b><span>' + esc(u.date) + '</span>' + (u.version === APP_VERSION ? '<em>当前版本</em>' : '') + '</div>' +
+          '<ul>' + u.items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') + '</ul></div>';
+      }).join('') +
+      '</div></div></details></div>';
+
     html += '<div class="dcard" id="brand-admin"><h3>系统标识与单位名称</h3>' +
       '<div class="brand-admin">' +
       '<div class="brand-logo-box"><img id="brand-logo-preview" src="' + esc(state.logo) + '" alt="当前段徽"><span>当前段徽 Logo</span></div>' +
@@ -764,6 +814,7 @@
     }
     html += '<div class="btn-row">' +
       '<button class="btn primary sm" data-action="import">导入计划表</button>' +
+      (d ? '<button class="btn primary sm" data-action="export-check">导出核对页（发群）</button>' : '') +
       '<button class="btn ghost sm" data-action="load-example">载入示例</button>' +
       (d ? '<button class="btn ghost sm danger" data-action="clear-data">清空数据</button>' : '') +
       '</div></div>';
@@ -832,17 +883,19 @@
 
     html += '<div class="dcard"><h3>方案提醒口径</h3>' +
       R.SCHEME_TYPES.map(function (t) { return '<div class="sc-desc" style="margin-bottom:7px"><b>' + esc(t.name) + '：</b>' + esc(t.desc) + '</div>'; }).join('') +
-      '<div class="dnote">只看点内计划：小车方案——同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒），点外不提示；动火方案——“动火方案”或计划/机具注明“灭火器”；作业/施工方案——行别含“上/下”按后台词库判断（施工优先于作业方案），不重复叠加；点外计划一律不提示。</div></div>';
+      '<div class="dnote">只看点内计划：小车方案——同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒），点外不提示；动火方案——“动火方案”或计划/机具注明“灭火器”；作业/施工方案——行别为“站内”按站内词库分别判断、行别含“上/下”按上/下行词库分别判断（施工与作业词库可分别提醒）；点外计划一律不提示。</div></div>';
 
     var kw = R.getSchemeKw();
     html += '<div class="dcard" id="kw-admin"><h3>方案判断词库维护</h3>' +
-      '<div class="dnote" style="margin-top:0;margin-bottom:8px">仅对“点内”且行别含“上/下”的计划生效。原“动道方案”已取消并全部并入“作业方案”：捣固、改道、拨道、起道等字眼直接维护在“作业方案”词库中。作业项目命中下列词库字眼时按“施工方案＞作业方案”优先级提醒，不重复叠加；多个词用顿号、逗号、空格或换行分隔。修改后保存立即生效，并保存在本机浏览器。</div>' +
+      '<div class="dnote" style="margin-top:0;margin-bottom:8px">仅对“点内”计划生效：行别含“上/下”的计划使用上/下行词库（原“动道方案”已并入“作业方案”，默认作业方案关键词为：起道、起拨、捣固、改道、拨道、轨距调整、调整轨距、方正轨枕、抽换轨枕、清挖翻浆、清筛、破底）；行别为“站内”的计划使用独立的站内词库（默认站内施工方案关键词：大机；默认站内作业方案关键词：换轨、护轨、尖轨、换岔、基本轨、岔心、钢轨）。作业项目命中对应词库字眼时按方案分别提醒（施工与作业同时命中时分别提醒）；多个词用顿号、逗号、空格或换行分隔。修改后保存立即生效，并保存在本机浏览器。</div>' +
       '<div class="kw-grid">' +
-      '<div class="kw-item"><label for="kw-construction">施工方案关键词<span>优先判断</span></label><textarea id="kw-construction" spellcheck="false" rows="5">' + esc(kw.construction.join('、')) + '</textarea></div>' +
-      '<div class="kw-item"><label for="kw-work">作业方案关键词<span>含捣固、改道、拨道、起道等</span></label><textarea id="kw-work" spellcheck="false" rows="6">' + esc(kw.work.join('、')) + '</textarea></div>' +
+      '<div class="kw-item"><label for="kw-construction">施工方案关键词（上/下行）<span>含成段更换、换轨等</span></label><textarea id="kw-construction" spellcheck="false" rows="5">' + esc(kw.construction.join('、')) + '</textarea></div>' +
+      '<div class="kw-item"><label for="kw-work">作业方案关键词（上/下行）<span>含起道、起拨、捣固、改道、拨道等</span></label><textarea id="kw-work" spellcheck="false" rows="6">' + esc(kw.work.join('、')) + '</textarea></div>' +
+      '<div class="kw-item"><label for="kw-station-construction">站内施工方案关键词<span>默认：大机</span></label><textarea id="kw-station-construction" spellcheck="false" rows="3">' + esc(kw.stationConstruction.join('、')) + '</textarea></div>' +
+      '<div class="kw-item"><label for="kw-station-work">站内作业方案关键词<span>默认：换轨、护轨、尖轨、换岔、基本轨、岔心、钢轨</span></label><textarea id="kw-station-work" spellcheck="false" rows="4">' + esc(kw.stationWork.join('、')) + '</textarea></div>' +
       '</div>' +
       '<div class="btn-row kw-actions"><button class="btn primary sm" data-action="save-scheme-kw">保存词库</button><button class="btn ghost sm" data-action="reset-scheme-kw">恢复默认</button></div>' +
-      '<div class="dnote">提示：词库修改保存后立即生效；同一项目同时命中施工和作业词库时，按施工方案提醒；词库修改只影响方案提醒，不影响“作业项目与负责人岗位对照表”。导入/导出请使用上方“配置统一模板”。</div></div>';
+      '<div class="dnote">提示：词库修改保存后立即生效；同一项目同时命中施工和作业词库时，施工方案和作业方案分别提醒；词库修改只影响方案提醒，不影响“作业项目与负责人岗位对照表”。导入/导出请使用上方“配置统一模板”。</div></div>';
 
     var riskRules = R.getRiskRules();
     html += '<div class="dcard" id="risk-admin"><h3>作业项目风险提示词库（' + riskRules.length + '类）</h3>' +
@@ -855,12 +908,13 @@
 
     html += '<div class="dcard"><h3>使用说明</h3><div class="dnote" style="margin-top:0;line-height:1.85">' +
       '1. 导入一张日计划表或变更表（.xls / .xlsx），系统自动识别模板，无需同时导入两张；导入后顶栏始终有“更换计划表”入口，可直接导入下一张表覆盖当前数据，无需先清空。<br>' +
-      '2. 研判核对：负责人岗位与作业项目是否匹配；同一时段/重叠时段负责人（含带班人）是否冲突；不同负责人计划之间驻站、现场、远方、中间防护人是否冲突；行别列与作业地点行别是否一致（盯控点）。岗位对照表、冲突规则、盯控点开关均可在“后台维护”页自行维护。<br>' +
+      '2. 研判核对：负责人岗位与作业项目是否匹配；同一时段/重叠时段负责人（含带班人）是否冲突；不同负责人计划之间驻站、现场、远方、中间防护人是否冲突；补充说明执法仪后括号内人员与驻站、现场列姓名是否一致（括号里的人不在驻站/现场列也会提醒）；补充说明写有“小车负责人”但作业机具没有四轮平板小车、平板车、轨检仪时提醒；行别列与作业地点行别是否一致（盯控点）。岗位对照表、冲突规则、盯控点开关均可在“后台维护”页自行维护。<br>' +
       '3. 同一工区、同一负责人在大时间段内（重叠或包含）的多条点内/点外配套计划，属同一作业组：负责人不算冲突，组内驻站、现场、远方、中间防护重复也不算冲突；同一负责人跨工区重叠/包含任职，或给其他负责人计划当驻站/防护，仍判冲突。<br>' +
-      '4. “方案”页只对点内计划提醒：同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒，点外不提示）；点内文字明确写有“小车方案”也提醒；文字明确写有“动火方案/作业方案/动道方案（动道）”或计划/机具注明“灭火器”的按字面提醒；行别含“上/下”的点内计划，另按后台词库判断施工方案、作业方案（施工优先于作业方案）；点外不提示；仅供内部审核，不进入领导汇报。<br>' +
+      '4. “方案”页只对点内计划提醒：同一工区同一大时间段内存在点外大时段与点内配套计划，且配套计划文字写明“小车方案”时，只提醒点内计划（该组点内一律提醒，点外不提示）；点内文字明确写有“小车方案”也提醒；文字明确写有“动火方案/作业方案/动道方案（动道）”或计划/机具注明“灭火器”的按字面提醒；行别含“上/下”的点内计划，另按后台词库分别判断施工方案、作业方案（两个词库同时命中时分别提醒）；点外不提示；仅供内部审核，不进入领导汇报。<br>' +
       '5. “汇报”页只按工区汇总在哪里作业、干什么、有哪些针对性风险，不含任何研判问题或疑似错误；同一工区同一大时间段内既有点内又有点外计划时，只提示点内计划、不单列点外配套计划；默认使用“极简报”，每条计划压成一行（时间｜点别｜地点｜作业｜负责人｜2—3个重点风险短标签），需要逐条看长风险时可切换“完整版”，复制文本和导出的 Word 文档均随当前所选版式，采用正式报告版式、不带段徽。<br>' +
-      '6. 作业地点自动识别“具体位置/具体作业地点”等明示字眼，并从作业地点原文提取站名、股道、道岔、线路及 K 里程。<br>' +
-      '7. 导入数据、岗位层级、方案词库、岗位对照表、风险提示词库、冲突规则、段徽 Logo 和单位名称均保存在本机浏览器；岗位层级、岗位对照表、兜底设置、方案判断词库、风险提示词库、冲突规则与盯控点、单位名称统一收拢到“配置统一模板”一个 Excel 中导出备份或修改后再导入（段徽 Logo 单独更换保存），换设备或清缓存前请先导出统一模板留存。</div></div>';
+      '6. 作业地点自动识别“具体位置/具体作业地点”等明示字眼，并从作业地点原文提取站名、股道、道岔、线路及 K 里程；领导汇报的极简报、完整版及复制概要、导出文档还会自动补充识别补充说明中“作业地点、作业位置、位置”字眼后面的位置。<br>' +
+      '7. 导入数据、岗位层级、方案词库、岗位对照表、风险提示词库、冲突规则、段徽 Logo 和单位名称均保存在本机浏览器；岗位层级、岗位对照表、兜底设置、方案判断词库、风险提示词库、冲突规则与盯控点、单位名称统一收拢到“配置统一模板”一个 Excel 中导出备份或修改后再导入（段徽 Logo 单独更换保存），换设备或清缓存前请先导出统一模板留存。<br>' +
+      '8. 群内核对计划时，点击“计划”页右上角或本页“导出核对页（发群）”，即可离线生成一个单文件 HTML 核对页，不依赖外网；发到群里后用手机浏览器打开，全部计划逐条平铺展示、不折叠，按原表格从左到右的列顺序展示未隐藏的有效列（隐藏列不显示，项目病害等可见列保留），同一负责人同工区的点内/点外配套计划合并在同一张卡片内左右分栏对比；页面宽度自适应电脑与手机，顶部可按工区、负责人、驻站、现场筛选；负责人、行别、登记站、防护等字段标红，作业等级加粗标黄，补充说明里的作业地点、小车方案、作业方案、动火方案等字眼标红，供群内预览核对。</div></div>';
     return html;
   }
 
@@ -982,7 +1036,8 @@
     var fr = new FileReader();
     fr.onload = function () {
       try {
-        var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array', cellDates: false });
+        ensureXlsx();
+        var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array', cellDates: false, cellStyles: true });
         if (!wb || !wb.SheetNames || !wb.SheetNames.length) throw new Error('表格中没有工作表');
         var ws = wb.Sheets[wb.SheetNames[0]];
         var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
@@ -1048,6 +1103,13 @@
       toast('已导出：' + name);
     } catch (e) { toast('导出失败，请重试'); }
   }
+  function exportCheck() {
+    if (!state.data) { toast('请先导入计划表'); return; }
+    try {
+      var name = EX.exportCheckPage(state.data, state.analysis);
+      toast('已导出核对页：' + name);
+    } catch (e) { toast('导出核对页失败，请重试'); }
+  }
   function setBrandLogo(dataUrl) {
     if (!dataUrl) return;
     state.logo = dataUrl;
@@ -1111,7 +1173,9 @@
         aoa: [
           ['方案类型', '关键词（顿号、逗号或换行分隔）'],
           ['施工方案关键词', kw.construction.join('、')],
-          ['作业方案关键词', kw.work.join('、')]
+          ['作业方案关键词', kw.work.join('、')],
+          ['站内施工方案关键词', kw.stationConstruction.join('、')],
+          ['站内作业方案关键词', kw.stationWork.join('、')]
         ]
       }];
     }
@@ -1136,6 +1200,7 @@
   }
   function exportAdminConfig(type) {
     try {
+      ensureXlsx();
       var sheets = adminConfigSheets(type);
       if (!sheets.length) { toast('没有可导出的配置'); return; }
       var wb = XLSX.utils.book_new();
@@ -1193,19 +1258,23 @@
           var ka = krows[k] || [];
           var t = s(ka[0]);
           if (!t || t === '方案类型' || t === '类型' || t === '关键词') continue;
-          var target = /施工/.test(t) ? 'construction' : (/作业|动道/.test(t) ? 'work' : '');
+          var target = '';
+          if (/站内/.test(t)) target = /施工/.test(t) ? 'stationConstruction' : (/作业|动道/.test(t) ? 'stationWork' : '');
+          else target = /施工/.test(t) ? 'construction' : (/作业|动道/.test(t) ? 'work' : '');
           if (!target) continue;
           if (!found[target]) found[target] = [];
           found[target] = found[target].concat(splitAdminList(ka[1]));
           has = true;
         }
-        if (!has) return { ok: false, msg: '未找到“施工方案关键词 / 作业方案关键词”行' };
+        if (!has) return { ok: false, msg: '未找到“施工方案关键词 / 作业方案关键词 / 站内施工方案关键词 / 站内作业方案关键词”行' };
         var cur = R.getSchemeKw();
         var next = {
           construction: found.construction ? found.construction : cur.construction,
-          work: found.work ? found.work : cur.work
+          work: found.work ? found.work : cur.work,
+          stationConstruction: found.stationConstruction ? found.stationConstruction : cur.stationConstruction,
+          stationWork: found.stationWork ? found.stationWork : cur.stationWork
         };
-        if (!next.construction.length && !next.work.length) return { ok: false, msg: '方案关键词不能全部为空' };
+        if (!next.construction.length && !next.work.length && !next.stationConstruction.length && !next.stationWork.length) return { ok: false, msg: '方案关键词不能全部为空' };
         R.setSchemeKw(next);
         return { ok: true, msg: '方案判断词库已导入并立即生效' };
       }
@@ -1376,6 +1445,7 @@
   }
   function exportAllConfig() {
     try {
+      ensureXlsx();
       var sheets = adminAllConfigSheets();
       var wb = XLSX.utils.book_new();
       sheets.forEach(function (sh) {
@@ -1474,6 +1544,7 @@
     var fr = new FileReader();
     fr.onload = function () {
       try {
+        ensureXlsx();
         var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array', cellDates: false });
         if (!wb || !wb.SheetNames || !wb.SheetNames.length) throw new Error('表格中没有工作表');
         var sheets = wb.SheetNames.map(function (n) {
@@ -1536,9 +1607,11 @@
     } else if (act === 'save-scheme-kw') {
       var kws = {
         construction: readKwInput('kw-construction'),
-        work: readKwInput('kw-work')
+        work: readKwInput('kw-work'),
+        stationConstruction: readKwInput('kw-station-construction'),
+        stationWork: readKwInput('kw-station-work')
       };
-      if (!kws.construction.length && !kws.work.length) { toast('请至少填写一个关键词'); return; }
+      if (!kws.construction.length && !kws.work.length && !kws.stationConstruction.length && !kws.stationWork.length) { toast('请至少填写一个关键词'); return; }
       R.setSchemeKw(kws);
       persistSchemeKw();
       refreshSchemesAfterKw();
@@ -1660,6 +1733,8 @@
       copyBrief();
     } else if (act === 'export-doc') {
       exportDoc();
+    } else if (act === 'export-check') {
+      exportCheck();
     }
   });
   document.addEventListener('change', function (ev) {
@@ -1710,6 +1785,9 @@
     state: state, render: render, openModal: openModal, closeModal: closeModal, handleFile: handleFile, loadExample: loadExample,
     adminConfigSheets: adminConfigSheets, applyAdminImport: applyAdminImport, exportAdminConfig: exportAdminConfig,
     adminAllConfigSheets: adminAllConfigSheets, applyAllConfigImport: applyAllConfigImport, exportAllConfig: exportAllConfig,
-    handleAdminImportFile: handleAdminImportFile
+    handleAdminImportFile: handleAdminImportFile,
+    exportCheck: exportCheck,
+    APP_VERSION: APP_VERSION,
+    APP_UPDATES: APP_UPDATES
   };
 })();

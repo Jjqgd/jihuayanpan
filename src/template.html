@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#124893">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="计划研判系统">
+<meta property="og:title" content="计划研判系统">
+<meta property="og:description" content="作业计划研判与核对">
+<meta property="og:image" content="https://jjqgd.github.io/jihuayanpan/icon-512.png">
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="manifest" href="./site.webmanifest">
 <title>计划研判系统</title>
 <style>
 /*__CSS__*/
@@ -13,16 +26,11 @@
 
 <div class="startup-splash" id="startup-splash" role="status" aria-label="计划研判系统正在启动">
   <div class="ss-stage">
-    <div class="ss-ring-wrap">
-      <svg class="ss-ring" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="116" fill="none" stroke="#124893" stroke-width="3.5" stroke-linecap="round"/></svg>
-      <div class="ss-logo-wrap">
-        <img class="ss-logo" src="__LOGO__" alt="">
-        <span class="ss-glint"></span>
-      </div>
+    <div class="ss-logo-wrap">
+      <img class="ss-logo" src="__LOGO__" alt="">
     </div>
     <div class="ss-title">计划研判系统</div>
     <div class="ss-line"></div>
-    <div class="ss-bar"><span class="ss-bar-fill"></span></div>
   </div>
 </div>
 
@@ -55,7 +63,7 @@
 <div id="modal-root"></div>
 <div class="toast" id="toast"></div>
 
-<script>
+<script type="text/plain" id="xlsx-lib">
 /*__XLSX__*/
 </script>
 <script>
@@ -77,19 +85,24 @@ window.__JYJ_SEED__ = /*__SEED__*/;
 (function () {
   var sp = document.getElementById('startup-splash');
   if (!sp) return;
+  // 桌面软件直接显示主界面，不再播放启动页，减少启动占用
+  if (/Electron/i.test(navigator.userAgent || '')) {
+    if (sp.parentNode) sp.parentNode.removeChild(sp);
+    return;
+  }
   var done = false;
   function finish() {
     if (done) return;
     done = true;
     sp.className = sp.className + ' ss-out';
-    setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 620);
+    setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 240);
   }
   sp.addEventListener('click', finish, false);
   try { sp.addEventListener('touchstart', finish, false); } catch (e) { /* 忽略 */ }
   try {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
   } catch (e2) { /* 忽略 */ }
-  setTimeout(finish, 3150);
+  setTimeout(finish, 450);
 })();
 </script>
 </body>

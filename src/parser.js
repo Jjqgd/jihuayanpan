@@ -21,6 +21,13 @@
     return t;
   }
 
+  function cellText(name, val) {
+    var n = s(name);
+    if (/日期/.test(n)) return excelDate(val);
+    if (/时间/.test(n)) return fmtFraction(val);
+    return s(val);
+  }
+
   function fmtFraction(v) {
     if (typeof v === 'number') {
       var total = Math.round(v * 24 * 60);
@@ -81,13 +88,16 @@
     return -1;
   }
 
-  function parsePlanRows(rows) {
+  function parsePlanRows(rows, hiddenMap) {
+    hiddenMap = hiddenMap || {};
     var hi = headerIndex(rows);
     if (hi < 0) throw new Error('未找到作业计划表头（需包含“序号、工区、作业时段”等列）');
     var hdr = rows[hi] || [];
     var map = {};
+    var headerNames = [];
     for (var c = 0; c < hdr.length; c++) {
       var name = s(hdr[c]);
+      headerNames.push(name);
       if (name && map[name] === undefined) map[name] = c;
     }
     function col(names, fallback) {
@@ -112,6 +122,14 @@
       var tr = parseTimeRange(timeText);
       var workType = val(row, '作业类型');
       var approval = val(row, PLAN_ALIASES.approval, 44);
+      var cells = {}, cellsRaw = {}, cols = [];
+      for (var j = 0; j < headerNames.length; j++) {
+        if (!headerNames[j]) continue;
+        var cv = cellText(headerNames[j], row[j]);
+        cells[headerNames[j]] = cv;
+        cellsRaw[headerNames[j]] = row[j];
+        cols.push({ name: headerNames[j], value: cv, raw: row[j], hidden: !!hiddenMap[j] });
+      }
       var plan = {
         key: 'P' + (seq < 10 ? '0' + seq : seq),
         kind: 'plan',
@@ -165,14 +183,19 @@
         reporter: val(row, ['填报人'], 49),
         reportTime: fmtFraction(row[col(['填报时间'], 50)]),
         transport: val(row, ['交通方式'], 42),
-        lineType: val(row, ['线路类型'], 46)
+        lineType: val(row, ['线路类型'], 46),
+        headerNames: headerNames,
+        cells: cells,
+        cellsRaw: cellsRaw,
+        cols: cols
       };
       out.push(plan);
     }
     return out;
   }
 
-  function parseChangeRows(rows) {
+  function parseChangeRows(rows, hiddenMap) {
+    hiddenMap = hiddenMap || {};
     var hi = changeHeaderIndex(rows);
     if (hi < 0) throw new Error('未找到作业计划变更表表头（需包含“编制单位、变更原因”等列）');
     var hdr = rows[hi] || [];
@@ -210,10 +233,13 @@
       var dotType = val(row, '点内点外');
       var cells = {};
       var cellsRaw = {};
+      var cols = [];
       for (var j = 0; j < headerNames.length; j++) {
         if (!headerNames[j]) continue;
-        cells[headerNames[j]] = s(row[j]);
+        var chv = cellText(headerNames[j], row[j]);
+        cells[headerNames[j]] = chv;
         cellsRaw[headerNames[j]] = row[j];
+        cols.push({ name: headerNames[j], value: chv, raw: row[j], hidden: !!hiddenMap[j] });
       }
       var entry = {
         key: 'C' + (seq < 10 ? '0' + seq : seq),
@@ -285,7 +311,8 @@
         crossLine: '',
         headerNames: headerNames,
         cells: cells,
-        cellsRaw: cellsRaw
+        cellsRaw: cellsRaw,
+        cols: cols
       };
       out.push(entry);
     }
@@ -301,12 +328,24 @@
     return '';
   }
 
+  function hiddenColMap(ws) {
+    var map = {};
+    var cols = ws && ws['!cols'] || [];
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i];
+      if (!c) continue;
+      if (c.hidden === true || c.hidden === 1 || c.hidden === '1' || c.wch === 0 || c.width === 0 || c.wpx === 0) map[i] = true;
+    }
+    return map;
+  }
+
   function parseWorkbook(wb, kind) {
     if (!wb || !wb.SheetNames || !wb.SheetNames.length) throw new Error('表格中没有工作表');
     var ws = wb.Sheets[wb.SheetNames[0]];
     var rows = global.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-    if (kind === 'change') return parseChangeRows(rows);
-    return parsePlanRows(rows);
+    var hiddenMap = hiddenColMap(ws);
+    if (kind === 'change') return parseChangeRows(rows, hiddenMap);
+    return parsePlanRows(rows, hiddenMap);
   }
 
   /* ============ 具体作业地点识别 ============ */

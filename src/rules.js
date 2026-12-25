@@ -448,14 +448,20 @@
   }
 
   /* ============ 二之二、方案提醒：点内计划文字字面 + 上/下行计划按作业项目判断 ============ */
-  var WORK_DEFAULT_KW = cleanKwListLocal(['起道', '起拨', '捣固', '改道', '拨道', '轨距调整', '调整轨距', '整理道床', '匀砟', '垫抽木片', '垫木片', '补充道砟', '方正轨枕', '抽换轨枕'].concat(STD.maintenance));
+  var WORK_DEFAULT_KW = cleanKwListLocal(['起道', '起拨', '捣固', '改道', '拨道', '轨距调整', '调整轨距', '方正轨枕', '抽换轨枕', '清挖翻浆', '清筛', '破底']);
+  var STATION_CONSTRUCTION_DEFAULT_KW = cleanKwListLocal(['大机']);
+  var STATION_WORK_DEFAULT_KW = cleanKwListLocal(['换轨', '护轨', '尖轨', '换岔', '基本轨', '岔心', '钢轨']);
   var DEFAULT_SCHEME_KW = {
     construction: STD.construction.slice(),
-    work: WORK_DEFAULT_KW
+    work: WORK_DEFAULT_KW,
+    stationConstruction: STATION_CONSTRUCTION_DEFAULT_KW,
+    stationWork: STATION_WORK_DEFAULT_KW
   };
   var SCHEME_KW = {
     construction: DEFAULT_SCHEME_KW.construction.slice(),
-    work: DEFAULT_SCHEME_KW.work.slice()
+    work: DEFAULT_SCHEME_KW.work.slice(),
+    stationConstruction: DEFAULT_SCHEME_KW.stationConstruction.slice(),
+    stationWork: DEFAULT_SCHEME_KW.stationWork.slice()
   };
 
   function cleanKwListLocal(arr) {
@@ -467,7 +473,12 @@
     return out;
   }
   function getSchemeKw() {
-    return { construction: SCHEME_KW.construction.slice(), work: SCHEME_KW.work.slice() };
+    return {
+      construction: SCHEME_KW.construction.slice(),
+      work: SCHEME_KW.work.slice(),
+      stationConstruction: SCHEME_KW.stationConstruction.slice(),
+      stationWork: SCHEME_KW.stationWork.slice()
+    };
   }
   function setSchemeKw(cfg) {
     cfg = cfg || {};
@@ -476,12 +487,16 @@
     // 兼容旧版词库：旧“动道方案”词全部并入“作业方案”
     if (Object.prototype.toString.call(cfg.track) === '[object Array]') workArr = (workArr || []).concat(cfg.track);
     if (workArr) SCHEME_KW.work = cleanKwListLocal(workArr);
+    if (Object.prototype.toString.call(cfg.stationConstruction) === '[object Array]') SCHEME_KW.stationConstruction = cleanKwListLocal(cfg.stationConstruction);
+    if (Object.prototype.toString.call(cfg.stationWork) === '[object Array]') SCHEME_KW.stationWork = cleanKwListLocal(cfg.stationWork);
     return getSchemeKw();
   }
   function resetSchemeKw() {
     SCHEME_KW = {
       construction: DEFAULT_SCHEME_KW.construction.slice(),
-      work: DEFAULT_SCHEME_KW.work.slice()
+      work: DEFAULT_SCHEME_KW.work.slice(),
+      stationConstruction: DEFAULT_SCHEME_KW.stationConstruction.slice(),
+      stationWork: DEFAULT_SCHEME_KW.stationWork.slice()
     };
     return getSchemeKw();
   }
@@ -489,8 +504,8 @@
   var SCHEME_TYPES = [
     { key: 'cart', name: '小车方案', literal: true, kws: ['小车方案'], desc: '仅看“点内”计划：同一工区同一大时间段内存在点外大时段与点内配套计划时，若配套计划文字中写明“小车方案”（如“是否有小车方案：有”），则该组点内计划一律提醒编制“小车方案”；点内计划文字写有“小车方案”的也提醒；点外计划不提示。' },
     { key: 'fire', name: '动火方案', literal: true, kws: ['动火方案'], desc: '仅看“点内”计划：计划文字中明确写有“动火方案”，或计划/作业机具中注明配备“灭火器”时提醒；点外计划不提示。' },
-    { key: 'work', name: '作业方案', literal: true, kws: ['作业方案', '动道方案', '动道'], infer: true, desc: '仅看“点内”计划：文字明确写有“作业方案/动道方案（动道）”直接提醒；另对行别含“上/下”的计划，作业项目含后台“作业方案词库”中的字眼（默认捣固、改道、拨道、起道及检查、巡检、打磨等）时，提醒编制“作业方案”；词库可在“后台维护”页维护。' },
-    { key: 'construction', name: '施工方案', infer: true, desc: '仅看“点内”且行别含“上/下”的计划：作业项目含后台“施工方案词库”中的字眼（默认更换道岔/钢轨/轨枕、焊轨、清筛、拨接、大机等）时，提醒编制“施工方案”。' }
+    { key: 'work', name: '作业方案', literal: true, kws: ['作业方案', '动道方案', '动道'], infer: true, desc: '仅看“点内”计划：文字明确写有“作业方案/动道方案（动道）”直接提醒；行别含“上/下”时按“作业方案词库”判断（默认起道、起拨、捣固、改道、拨道、轨距调整、调整轨距、方正轨枕、抽换轨枕、清挖翻浆、清筛、破底）；行别为“站内”时按“站内作业方案词库”判断（默认换轨、护轨、尖轨、换岔、基本轨、岔心、钢轨）；词库均可在“后台维护”页维护。' },
+    { key: 'construction', name: '施工方案', infer: true, desc: '仅看“点内”计划：行别含“上/下”时按“施工方案词库”判断（默认更换道岔/钢轨/轨枕、焊轨、清筛、拨接、大机等）；行别为“站内”时按“站内施工方案词库”判断（默认大机）；词库均可在“后台维护”页维护。' }
   ];
 
   function uniqPush(arr, v) { if (v && arr.indexOf(v) < 0) arr.push(v); }
@@ -516,23 +531,32 @@
     return /[上下]/.test(s(e && e.direction));
   }
 
-  // 行别含“上/下”的点内计划：按后台词库判断需编制“施工方案”或“作业方案”
-  // 优先级：施工方案 > 作业方案（命中施工后不再重复叠加）
+  // 点内计划：行别为“站内”时按站内词库判断；行别含“上/下”时按既有词库判断。
+  // 施工方案与作业方案词库分别判断，命中哪个提醒哪个；两个词库同时命中时分别提醒
   function inferSchemeFlags(e) {
-    if (!e || !e.dotIn || !dirHasUpDown(e)) return [];
+    if (!e || !e.dotIn) return [];
     var dir = s(e.direction);
+    var station = dir.indexOf('站内') >= 0;
+    if (!station && !dirHasUpDown(e)) return [];
     var items = parseItems(e.itemsText).map(function (x) { return x.name; });
     var extra = '';
     var em = s(e.note).match(/补充作业项目\s*[:：]\s*([^\n；;]+)/);
     if (em) extra = s(em[1]);
     var workText = items.join('\n') + (extra ? '\n' + extra : '');
     if (!s(workText)) workText = s(e.itemsText);
-    var head = '点内计划，行别“' + dir + '”含上/下行字眼，';
-    var hitC = containsAny(workText, SCHEME_KW.construction);
-    if (hitC) return [{ key: 'construction', basis: head + '作业项目含“' + hitC + '”，命中施工方案词库' }];
-    var hitW = containsAny(workText, SCHEME_KW.work);
-    if (hitW) return [{ key: 'work', basis: head + '作业项目含“' + hitW + '”，命中作业方案词库' }];
-    return [];
+    var head = station
+      ? '点内计划，行别“' + dir + '”为站内，'
+      : '点内计划，行别“' + dir + '”含上/下行字眼，';
+    var kwC = station ? SCHEME_KW.stationConstruction : SCHEME_KW.construction;
+    var kwW = station ? SCHEME_KW.stationWork : SCHEME_KW.work;
+    var nameC = station ? '站内施工方案词库' : '施工方案词库';
+    var nameW = station ? '站内作业方案词库' : '作业方案词库';
+    var flags = [];
+    var hitC = containsAny(workText, kwC);
+    if (hitC) flags.push({ key: 'construction', basis: head + '作业项目含“' + hitC + '”，命中' + nameC });
+    var hitW = containsAny(workText, kwW);
+    if (hitW) flags.push({ key: 'work', basis: head + '作业项目含“' + hitW + '”，命中' + nameW });
+    return flags;
   }
 
   // 同一工区“点外大时间段 + 点内配套计划”：配套计划文字写明“小车方案”的，该组点内计划一律提醒小车方案；点外不提醒
@@ -860,6 +884,63 @@
       });
     });
     return SCHEME_TYPES.map(function (t) { return out[t.key]; });
+  }
+
+  /* 补充说明：只提取“执法仪：5340（文斌）”这类执法仪后括号内的人员姓名 */
+  function extractNoteGuardNames(note) {
+    var t = s(note), out = [], seen = {};
+    if (!t) return out;
+    function pushName(x) {
+      x = s(x).replace(/\s+/g, '');
+      if (!x) return;
+      if (!/^[\u4e00-\u9fa5·]{2,4}$/.test(x)) return;
+      if (/^(执法|记录|编号|号码|手机|现场|驻站|防护|人员|负责|小车|平板|轨检)/.test(x)) return;
+      if (!seen[x]) { seen[x] = 1; out.push(x); }
+    }
+    var re = /(?:执法记录仪|执法仪)(?:编号|号码|号)?\s*[:：]\s*([^；;\n]*)/g, m;
+    while ((m = re.exec(t))) {
+      var seg = s(m[1] || '');
+      if (!seg) continue;
+      var cut = seg.search(/\d+\s*[.、]\s*[\u4e00-\u9fa5]/);
+      if (cut >= 0) seg = seg.slice(0, cut);
+      var pre = /[（(]([^（）()]{1,12})[)）]/g, pm;
+      while ((pm = pre.exec(seg))) {
+        var inner = s(pm[1]);
+        var parts = inner.split(/[、,，\/\s]+/);
+        for (var i = 0; i < parts.length; i++) pushName(parts[i]);
+      }
+    }
+    return out;
+  }
+
+  function checkGuardNoteNames(e) {
+    var noteNames = extractNoteGuardNames(e && e.note);
+    if (!noteNames.length) return null;
+    var lia = [], site = [];
+    splitPersons(e.liaison).forEach(function (p) { if (p.name && lia.indexOf(p.name) < 0) lia.push(p.name); });
+    splitPersons(e.siteGuard).forEach(function (p) { if (p.name && site.indexOf(p.name) < 0) site.push(p.name); });
+    var cols = [];
+    lia.concat(site).forEach(function (n) { if (n && cols.indexOf(n) < 0) cols.push(n); });
+    var miss = noteNames.filter(function (n) {
+      return !cols.some(function (c) { return c.indexOf(n) >= 0; });
+    });
+    var snippet = '';
+    var sm = s(e.note).match(/(?:执法记录仪|执法仪)[^；;\n]*/);
+    if (sm) snippet = s(sm[0]);
+    return { ok: !miss.length, noteNames: noteNames, lia: lia, site: site, miss: miss, snippet: snippet };
+  }
+
+  function mentionsCartLeader(note) {
+    var t = s(note);
+    if (!t) return false;
+    t = t.replace(/(?:无|没有|未设|不设|未写|无需|不用)\s*小车负责人/g, '');
+    return t.indexOf('小车负责人') >= 0;
+  }
+
+  function hasCartTool(e) {
+    var t = s(e && e.tools);
+    if (!t) return false;
+    return /四轮平板小车|平板车|平板小车|轨检仪|轨道检查仪/.test(t);
   }
 
   /* ============ 研判主流程 ============ */
@@ -1286,6 +1367,48 @@
       if (dirChecked > 0 && dirOK === dirChecked) addPass('行别与作业地点一致（' + dirOK + ' 条）', ['按行别列（站内/上行/下行/站内上/站内下/单行）逐条与作业地点原文核对，行别一致。']);
     }
 
+    // ------- 6. 补充说明执法仪编号后人员 与 驻站/现场列一致性 -------
+    var guardNoteChecked = 0, guardNoteFindings = 0;
+    entries.forEach(function (e) {
+      var gc = checkGuardNoteNames(e);
+      if (!gc) return;
+      guardNoteChecked++;
+      if (gc.ok) return;
+      guardNoteFindings++;
+      var probs = [];
+      if (gc.miss.length) probs.push('补充说明执法仪括号内人员“' + gc.miss.join('、') + '”不在驻站、现场列中');
+      var lines = [
+        '计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明执法仪括号内人员：' + gc.noteNames.join('、') +
+          '；驻站列：' + (gc.lia.length ? gc.lia.join('、') : '（空）') +
+          '；现场列：' + (gc.site.length ? gc.site.join('、') : '（空）') + '。' + probs.join('；') + '。'
+      ];
+      if (gc.snippet) lines.push('补充说明原文（执法仪部分）：' + gc.snippet);
+      addF('关注', 'guardNoteMismatch', '执法仪人员与驻站现场不一致',
+        e.key + ' 补充说明执法仪括号内人员与驻站、现场列不一致', [e.key], lines,
+        '核对补充说明执法仪括号内人员与驻站、现场列姓名，统一为实际担任驻站、现场防护的人员姓名。', gc.miss[0] || '');
+    });
+    if (guardNoteChecked > 0 && guardNoteFindings === 0) addPass('执法仪人员与驻站、现场一致（' + guardNoteChecked + ' 条）', ['补充说明中执法仪后括号内的人员姓名与驻站、现场列填写姓名一致。']);
+
+    // ------- 7. 补充说明写有小车负责人，但工机具无对应小车/轨检仪 -------
+    var cartToolChecked = 0, cartToolFindings = 0;
+    entries.forEach(function (e) {
+      if (!mentionsCartLeader(e.note)) return;
+      cartToolChecked++;
+      if (hasCartTool(e)) return;
+      cartToolFindings++;
+      var snip = s(e.note).match(/小车负责人[^；;\n]{0,60}/);
+      var snipTxt = snip ? s(snip[0]) : '小车负责人';
+      var toolsTxt = s(e.tools);
+      var lines = [
+        '计划 ' + e.key + '（' + (e.gq || '未填工区') + '，' + (e.timeText || '—') + '）：补充说明写有“' + snipTxt + '”，但作业机具中未找到“四轮平板小车 / 平板车 / 轨检仪”。',
+        '作业机具原文：' + (toolsTxt ? (toolsTxt.length > 120 ? toolsTxt.slice(0, 120) + '…' : toolsTxt) : '（空）')
+      ];
+      addF('关注', 'cartToolMissing', '小车负责人与机具不匹配',
+        e.key + ' 补充说明写了小车负责人，但工机具缺少小车/平板车/轨检仪', [e.key], lines,
+        '核对补充说明与作业机具：如确实使用小车，应在作业机具中补充四轮平板小车、平板车或轨检仪；如未使用小车，应修改补充说明中的小车负责人内容。', '');
+    });
+    if (cartToolChecked > 0 && cartToolFindings === 0) addPass('小车负责人与作业机具匹配（' + cartToolChecked + ' 条）', ['补充说明写有“小车负责人”的计划，作业机具均列有四轮平板小车、平板车或轨检仪。']);
+
     // 排序：严重 > 关注 > 提示
     var lvRank = { '严重': 0, '关注': 1, '提示': 2 };
     findings.sort(function (x, y) {
@@ -1341,6 +1464,8 @@
     schemeFlags: schemeFlags,
     cartCompanionMap: cartCompanionMap,
     sameGroupLeader: sameGroupLeader,
+    isPairedOverlap: isPairedOverlap,
+    primaryLeader: primaryLeader,
     inferSchemeFlags: inferSchemeFlags,
     dirHasUpDown: dirHasUpDown,
     detectSchemes: detectSchemes,
@@ -1360,6 +1485,10 @@
     parseDirCell: parseDirCell,
     parseLocDir: parseLocDir,
     checkDirection: checkDirection,
+    extractNoteGuardNames: extractNoteGuardNames,
+    checkGuardNoteNames: checkGuardNoteNames,
+    mentionsCartLeader: mentionsCartLeader,
+    hasCartTool: hasCartTool,
     STD: STD,
     DEFAULT_RANK_TIERS: DEFAULT_RANK_TIERS,
     getRankTiers: getRankTiers,
